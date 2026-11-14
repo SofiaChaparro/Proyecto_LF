@@ -1,0 +1,8 @@
+CREATE AFD FROM TABLE:
+printf '%s' 'TABLE' | python3 ../afd/afd.py -a o:letters -e lexer/TRUE_lexer.json
+printf '%s' 'TABLE' | python3 ../afd/afd.py -a "$(cat lexer/o2.alf)" -e lexer/TRUE_lexer.json
+
+
+TESTING:
+python3 ../afd/afd.py -j lexer/STRING_lexer.json -f lexer/string_examples.txt
+python3 ../afd/afd.py -j lexer/NUMBER_lexer.json -f lexer/number_examples.txt

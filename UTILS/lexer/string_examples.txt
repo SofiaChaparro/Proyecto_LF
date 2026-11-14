@@ -1,0 +1,18 @@
+"abcdef\u0123 up"|ACEPTA
+"abcd"|ACEPTA
+"abcd"asd|RECHAZA
+
+""|ACEPTA
+"hola"|ACEPTA
+"áéíóú ñ"|ACEPTA
+"\""|ACEPTA
+"\\"|ACEPTA
+"\/"|ACEPTA
+"\b\f\n\r\t"|ACEPTA
+"\u0041"|ACEPTA
+"\u12345"|ACEPTA
+"hola|RECHAZA
+"\x41"|RECHAZA
+"\u12G4"|RECHAZA
+"\u123"|RECHAZA
+"hola"x|RECHAZA

@@ -1,0 +1,46 @@
+SIMBOLOS TERMINALES:
+LBRACE RBRACE LBRACKET RBRACKET COLON COMMA STRING NUMBER TRUE FALSE NULL
+
+SIMBOLOS NO TERMINALES:
+json:J,value:V,object:O,members_opt:M,members:I,pair:P,array:A,elements_opt:E,elements:U
+
+GLC:
+J -> V
+V -> O | A | STRING | NUMBER | TRUE | FALSE | NULL
+O -> LBRACE M RBRACE
+M -> I | ε
+I -> P | P COMMA I
+P -> STRING COLON V
+A -> LBRACKET E RBRACKET
+E -> U | ε
+U -> V | V COMMA U
+
+json -> value
+value -> object | array | STRING | NUMBER | TRUE | FALSE | NULL
+object -> LBRACE members_opt RBRACE
+members_opt -> members | ε
+members -> pair | pair COMMA members
+pair -> STRING COLON value
+array -> LBRACKET elements_opt RBRACKET
+elements_opt -> elements | ε
+elements -> value | value COMMA elements
+
+json ::= value
+value ::= object| array| STRING| NUMBER| TRUE| FALSE| NULL
+object ::= LBRACE RBRACE| LBRACE members RBRACE
+members ::= pair| pair COMMA members
+pair ::= STRING COLON value
+array ::= LBRACKET RBRACKET| LBRACKET elements RBRACKET
+elements ::= value| value COMMA elements
+
+J -> V
+V -> O | A | STRING | NUMBER | TRUE | FALSE | NULL
+O -> LBRACE M RBRACE
+M -> I | ε
+I -> P I_opt
+I_opt -> COMMA I | ε
+P -> STRING COLON V
+A -> LBRACKET E RBRACKET
+E -> U | ε
+U -> V U_opt
+U_opt -> COMMA U | ε

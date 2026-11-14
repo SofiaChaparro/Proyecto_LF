@@ -1,0 +1,185 @@
+<svg width="1085pt" height="587pt" viewBox="0.00 0.00 1085.00 587.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 583.19)">
+<title>AFD</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-583.19 1081.13,-583.19 1081.13,4 -4,4"/>
+<text xml:space="preserve" text-anchor="middle" x="538.56" y="-558.99" font-family="Helvetica,sans-Serif" font-size="18.00">AFD - Validación léxica de cadenas JSON</text>
+<!-- q0 -->
+<g id="node1" class="node">
+<title>q0</title>
+<ellipse fill="none" stroke="black" cx="88.51" cy="-376.59" rx="20.87" ry="20.87"/>
+<text xml:space="preserve" text-anchor="middle" x="88.51" y="-372.99" font-family="Helvetica,sans-Serif" font-size="12.00">q₀</text>
+</g>
+<!-- q1 -->
+<g id="node2" class="node">
+<title>q1</title>
+<ellipse fill="none" stroke="black" cx="206.8" cy="-281.59" rx="20.87" ry="20.87"/>
+<text xml:space="preserve" text-anchor="middle" x="206.8" y="-277.99" font-family="Helvetica,sans-Serif" font-size="12.00">q₁</text>
+</g>
+<!-- q0&#45;&gt;q1 -->
+<g id="edge2" class="edge">
+<title>q0-&gt;q1</title>
+<path fill="none" stroke="black" d="M105.19,-363.78C125.13,-347.49 159.72,-319.23 182.69,-300.47"/>
+<polygon fill="black" stroke="black" points="184.4,-302.69 188.82,-295.46 180.85,-298.36 184.4,-302.69"/>
+<text xml:space="preserve" text-anchor="middle" x="147.65" y="-337.78" font-family="Helvetica,sans-Serif" font-size="10.00">q (")</text>
+</g>
+<!-- qe -->
+<g id="node8" class="node">
+<title>qe</title>
+<ellipse fill="none" stroke="red" cx="1056.26" cy="-329.59" rx="20.87" ry="20.87"/>
+<text xml:space="preserve" text-anchor="middle" x="1056.26" y="-325.99" font-family="Helvetica,sans-Serif" font-size="12.00" fill="red">qₑ</text>
+</g>
+<!-- q0&#45;&gt;qe -->
+<g id="edge3" class="edge">
+<title>q0-&gt;qe</title>
+<path fill="none" stroke="black" d="M94.03,-396.98C104.97,-440.31 137.18,-537.59 205.8,-537.59 205.8,-537.59 205.8,-537.59 904.18,-537.59 991.48,-537.59 1033.57,-416.15 1048.58,-358.86"/>
+<polygon fill="black" stroke="black" points="1051.22,-359.83 1050.46,-351.38 1045.79,-358.46 1051.22,-359.83"/>
+<text xml:space="preserve" text-anchor="middle" x="539.96" y="-540.59" font-family="Helvetica,sans-Serif" font-size="10.00">e, H, c, cf, u, o</text>
+</g>
+<!-- q1&#45;&gt;q1 -->
+<g id="edge6" class="edge">
+<title>q1-&gt;q1</title>
+<path fill="none" stroke="black" d="M198.15,-300.92C193.06,-320.58 195.94,-342.46 206.8,-342.46 215.96,-342.46 219.45,-326.88 217.25,-310.2"/>
+<polygon fill="black" stroke="black" points="220.01,-309.72 215.74,-302.4 214.52,-310.79 220.01,-309.72"/>
+<text xml:space="preserve" text-anchor="middle" x="206.8" y="-345.46" font-family="Helvetica,sans-Serif" font-size="10.00">H, c, cf, u, o</text>
+</g>
+<!-- q2 -->
+<g id="node3" class="node">
+<title>q2</title>
+<ellipse fill="none" stroke="black" cx="349.83" cy="-338.59" rx="20.87" ry="20.87"/>
+<text xml:space="preserve" text-anchor="middle" x="349.83" y="-334.99" font-family="Helvetica,sans-Serif" font-size="12.00">q₂</text>
+</g>
+<!-- q1&#45;&gt;q2 -->
+<g id="edge5" class="edge">
+<title>q1-&gt;q2</title>
+<path fill="none" stroke="black" d="M226.53,-289.16C250.87,-299 293.56,-316.25 321.51,-327.55"/>
+<polygon fill="black" stroke="black" points="320.16,-330.02 328.63,-330.43 322.26,-324.83 320.16,-330.02"/>
+<text xml:space="preserve" text-anchor="middle" x="276.96" y="-319.88" font-family="Helvetica,sans-Serif" font-size="10.00">e (\)</text>
+</g>
+<!-- qf -->
+<g id="node9" class="node">
+<title>qf</title>
+<ellipse fill="none" stroke="darkgreen" cx="349.83" cy="-23.59" rx="19.59" ry="19.59"/>
+<ellipse fill="none" stroke="darkgreen" cx="349.83" cy="-23.59" rx="23.59" ry="23.59"/>
+<text xml:space="preserve" text-anchor="middle" x="349.83" y="-19.99" font-family="Helvetica,sans-Serif" font-size="12.00" fill="darkgreen">qf*</text>
+</g>
+<!-- q1&#45;&gt;qf -->
+<g id="edge4" class="edge">
+<title>q1-&gt;qf</title>
+<path fill="none" stroke="black" d="M210.13,-260.84C215.9,-212.79 232.17,-95.72 256.67,-65.59 271.8,-46.99 296.98,-36.29 317.19,-30.35"/>
+<polygon fill="black" stroke="black" points="317.91,-33.05 324.9,-28.27 316.45,-27.65 317.91,-33.05"/>
+<text xml:space="preserve" text-anchor="middle" x="276.96" y="-68.59" font-family="Helvetica,sans-Serif" font-size="10.00">q (")</text>
+</g>
+<!-- q2&#45;&gt;q1 -->
+<g id="edge7" class="edge">
+<title>q2-&gt;q1</title>
+<path fill="none" stroke="black" d="M338.83,-320.4C329.96,-306.34 315.58,-287.92 297.24,-279.59 278.3,-271 254.7,-271.94 236.49,-274.8"/>
+<polygon fill="black" stroke="black" points="236.12,-272.02 228.75,-276.21 237.12,-277.53 236.12,-272.02"/>
+<text xml:space="preserve" text-anchor="middle" x="276.96" y="-282.59" font-family="Helvetica,sans-Serif" font-size="10.00">q, e, c, cf</text>
+</g>
+<!-- q3 -->
+<g id="node4" class="node">
+<title>q3</title>
+<ellipse fill="none" stroke="black" cx="457.86" cy="-338.59" rx="20.87" ry="20.87"/>
+<text xml:space="preserve" text-anchor="middle" x="457.86" y="-334.99" font-family="Helvetica,sans-Serif" font-size="12.00">q₃</text>
+</g>
+<!-- q2&#45;&gt;q3 -->
+<g id="edge8" class="edge">
+<title>q2-&gt;q3</title>
+<path fill="none" stroke="black" d="M370.78,-338.59C386.67,-338.59 409.16,-338.59 427.17,-338.59"/>
+<polygon fill="black" stroke="black" points="427.13,-341.39 435.13,-338.59 427.13,-335.79 427.13,-341.39"/>
+<text xml:space="preserve" text-anchor="middle" x="405.21" y="-341.59" font-family="Helvetica,sans-Serif" font-size="10.00">u</text>
+</g>
+<!-- q2&#45;&gt;qe -->
+<g id="edge9" class="edge">
+<title>q2-&gt;qe</title>
+<path fill="none" stroke="black" d="M358.07,-358.18C371.78,-391.48 404.91,-455.59 456.86,-455.59 456.86,-455.59 456.86,-455.59 904.18,-455.59 966.09,-455.59 1016.08,-392.41 1039.98,-355.52"/>
+<polygon fill="black" stroke="black" points="1042.25,-357.19 1044.15,-348.93 1037.51,-354.2 1042.25,-357.19"/>
+<text xml:space="preserve" text-anchor="middle" x="682.22" y="-458.59" font-family="Helvetica,sans-Serif" font-size="10.00">H, o</text>
+</g>
+<!-- q4 -->
+<g id="node5" class="node">
+<title>q4</title>
+<ellipse fill="none" stroke="black" cx="622.07" cy="-272.59" rx="20.87" ry="20.87"/>
+<text xml:space="preserve" text-anchor="middle" x="622.07" y="-268.99" font-family="Helvetica,sans-Serif" font-size="12.00">q₄</text>
+</g>
+<!-- q3&#45;&gt;q4 -->
+<g id="edge10" class="edge">
+<title>q3-&gt;q4</title>
+<path fill="none" stroke="black" d="M477.79,-330.89C506.35,-319.27 560.65,-297.18 593.58,-283.78"/>
+<polygon fill="black" stroke="black" points="594.51,-286.42 600.86,-280.82 592.4,-281.24 594.51,-286.42"/>
+<text xml:space="preserve" text-anchor="middle" x="539.96" y="-320.25" font-family="Helvetica,sans-Serif" font-size="10.00">H, cf</text>
+</g>
+<!-- q3&#45;&gt;qe -->
+<g id="edge11" class="edge">
+<title>q3-&gt;qe</title>
+<path fill="none" stroke="black" d="M478.05,-345.51C508.11,-355.71 568.35,-373.59 621.07,-373.59 621.07,-373.59 621.07,-373.59 904.18,-373.59 949.24,-373.59 998.95,-355.33 1028.61,-342.34"/>
+<polygon fill="black" stroke="black" points="1029.62,-344.95 1035.77,-339.12 1027.32,-339.85 1029.62,-344.95"/>
+<text xml:space="preserve" text-anchor="middle" x="746.23" y="-376.59" font-family="Helvetica,sans-Serif" font-size="10.00">q, e, c, u, o</text>
+</g>
+<!-- q5 -->
+<g id="node6" class="node">
+<title>q5</title>
+<ellipse fill="none" stroke="black" cx="746.23" cy="-190.59" rx="20.87" ry="20.87"/>
+<text xml:space="preserve" text-anchor="middle" x="746.23" y="-186.99" font-family="Helvetica,sans-Serif" font-size="12.00">q₅</text>
+</g>
+<!-- q4&#45;&gt;q5 -->
+<g id="edge12" class="edge">
+<title>q4-&gt;q5</title>
+<path fill="none" stroke="black" d="M637.72,-258.08C647.06,-249.25 659.67,-238.08 671.94,-229.59 686.56,-219.47 704.12,-210.05 718.38,-203"/>
+<polygon fill="black" stroke="black" points="719.44,-205.6 725.42,-199.59 717,-200.56 719.44,-205.6"/>
+<text xml:space="preserve" text-anchor="middle" x="682.22" y="-232.59" font-family="Helvetica,sans-Serif" font-size="10.00">H, cf</text>
+</g>
+<!-- q4&#45;&gt;qe -->
+<g id="edge13" class="edge">
+<title>q4-&gt;qe</title>
+<path fill="none" stroke="black" d="M643.05,-275.23C712.52,-284.39 943.81,-314.9 1025.98,-325.73"/>
+<polygon fill="black" stroke="black" points="1025.44,-328.49 1033.74,-326.76 1026.17,-322.93 1025.44,-328.49"/>
+<text xml:space="preserve" text-anchor="middle" x="824.7" y="-305.41" font-family="Helvetica,sans-Serif" font-size="10.00">q, e, c, u, o</text>
+</g>
+<!-- q6 -->
+<g id="node7" class="node">
+<title>q6</title>
+<ellipse fill="none" stroke="black" cx="903.18" cy="-111.59" rx="20.87" ry="20.87"/>
+<text xml:space="preserve" text-anchor="middle" x="903.18" y="-107.99" font-family="Helvetica,sans-Serif" font-size="12.00">q₆</text>
+</g>
+<!-- q5&#45;&gt;q6 -->
+<g id="edge14" class="edge">
+<title>q5-&gt;q6</title>
+<path fill="none" stroke="black" d="M765.31,-181.38C792.6,-167.46 844.46,-141.02 875.92,-124.98"/>
+<polygon fill="black" stroke="black" points="877.01,-127.57 882.87,-121.44 874.47,-122.58 877.01,-127.57"/>
+<text xml:space="preserve" text-anchor="middle" x="824.7" y="-165.79" font-family="Helvetica,sans-Serif" font-size="10.00">H, cf</text>
+</g>
+<!-- q5&#45;&gt;qe -->
+<g id="edge15" class="edge">
+<title>q5-&gt;qe</title>
+<path fill="none" stroke="black" d="M767.46,-190.72C814,-191.96 930.45,-200.64 1006.39,-254.59 1022.95,-266.37 1035.35,-285.68 1043.51,-301.77"/>
+<polygon fill="black" stroke="black" points="1040.96,-302.93 1046.95,-308.93 1046.01,-300.51 1040.96,-302.93"/>
+<text xml:space="preserve" text-anchor="middle" x="903.18" y="-219.23" font-family="Helvetica,sans-Serif" font-size="10.00">q, e, c, u, o</text>
+</g>
+<!-- q6&#45;&gt;q1 -->
+<g id="edge16" class="edge">
+<title>q6-&gt;q1</title>
+<path fill="none" stroke="black" d="M882.12,-110.96C852.59,-110.08 795.66,-108.59 747.23,-108.59 348.83,-108.59 348.83,-108.59 348.83,-108.59 275.48,-108.59 233.49,-203.19 216.59,-252.48"/>
+<polygon fill="black" stroke="black" points="213.97,-251.5 214.11,-259.97 219.29,-253.26 213.97,-251.5"/>
+<text xml:space="preserve" text-anchor="middle" x="539.96" y="-111.59" font-family="Helvetica,sans-Serif" font-size="10.00">H, cf</text>
+</g>
+<!-- q6&#45;&gt;qe -->
+<g id="edge17" class="edge">
+<title>q6-&gt;qe</title>
+<path fill="none" stroke="black" d="M923.28,-117.53C946.29,-125.64 984.57,-142.37 1006.39,-169.59 1036.93,-207.71 1048.43,-264.81 1052.73,-299.49"/>
+<polygon fill="black" stroke="black" points="1049.92,-299.5 1053.59,-307.14 1055.48,-298.87 1049.92,-299.5"/>
+<text xml:space="preserve" text-anchor="middle" x="981.65" y="-172.59" font-family="Helvetica,sans-Serif" font-size="10.00">q, e, c, u, o</text>
+</g>
+<!-- inicio -->
+<g id="node10" class="node">
+<title>inicio</title>
+<ellipse fill="black" stroke="black" cx="4.32" cy="-376.59" rx="4.32" ry="4.32"/>
+</g>
+<!-- inicio&#45;&gt;q0 -->
+<g id="edge1" class="edge">
+<title>inicio-&gt;q0</title>
+<path fill="none" stroke="black" d="M8.85,-376.59C17.28,-376.59 39.24,-376.59 57.82,-376.59"/>
+<polygon fill="black" stroke="black" points="57.63,-379.39 65.63,-376.59 57.63,-373.79 57.63,-379.39"/>
+</g>
+</g>
+</svg>
