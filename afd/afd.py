@@ -1,5 +1,6 @@
 
 from __future__ import annotations
+import re
 import json
 import argparse
 import ast
@@ -7,6 +8,15 @@ import sys
 from pathlib import Path
 import warnings
 from conversor_afd import latex_table_to_afd
+
+_EXPECT_RE = re.compile(r'\|(?:\s*)(ACEPTA|RECHAZA|1|0)\s*$', re.IGNORECASE)
+WS_DECODE = {
+    '␠': ' ',      # U+2420 -> space
+    '␉': '\t',     # U+2409 -> tab
+    '␊': '\n',     # U+240A -> LF
+    '␍': '\r',     # U+240D -> CR
+}
+EPSILON_TOKENS = {'ε', '<ε>', '<EPSILON>', '<EMPTY>', '∅'}
 
 class AFD:
     def __init__(self, Q, sigma, delta, q0, F, alfabetos=None):
@@ -400,44 +410,43 @@ class AFD:
         if len(aceptadas) > mostrar or len(rechazadas) > mostrar:
             print(f"(Mostrando solo {mostrar} ejemplos por categoría)")
 
-# ───────────────────────── Carga de archivo ─────────────────────────
-def _parse_linea(linea: str, raw: bool = True):
-    """
-    Formatos aceptados:
-        "cadena"                -> (cadena, None)     solo mostrar resultado
-        "cadena" | 1            -> (cadena, True)
-        "cadena" | ACEPTA
-        "cadena" | 0 / RECHAZA  -> (cadena, False)
-    Las cadenas deben ir como literales de Python (con comillas),
-    así "\\n" y "\\u00AF" se interpretan como escapes reales.
-    """
-    linea = linea.rstrip("\n")
-    if not linea.strip() or linea.lstrip().startswith("#"):
+def _decode_caso(cadena: str, eof_char: str = '\x04') -> str:
+    """Traduce marcadores visibles y tokens especiales a caracteres reales."""
+    if cadena in EPSILON_TOKENS:
+        return ''
+    for vis, real in WS_DECODE.items():
+        cadena = cadena.replace(vis, real)
+    cadena = cadena.replace('<EOF>', eof_char).replace('␄', eof_char)
+    return cadena
+
+def _parse_linea(linea: str, raw: bool = True, eof_char: str = '\x04'):
+    linea = linea.rstrip('\n')
+    if not linea.strip() or linea.lstrip().startswith('#'):
         return None
 
     esperado = None
-    raw_txt = linea
-    if "|" in linea:
-        raw_txt, exp = linea.rsplit("|", 1)
-        raw_txt = raw_txt.strip()
-        exp = exp.strip().lower()
-        if exp in ("1", "true", "acepta", "si", "sí", "s"):
-            esperado = True
-        elif exp in ("0", "false", "rechaza", "no", "n"):
-            esperado = False
-        else:
-            raise ValueError(f"esperado inválido {exp!r}")
-
-    if raw:
-        cadena = raw_txt                 # literal, sin tocar
+    m = _EXPECT_RE.search(linea)
+    if m:
+        tok = m.group(1).upper()
+        esperado = True if tok in ('ACEPTA', '1') else False
+        raw_txt = linea[:m.start()]
     else:
+        raw_txt = linea
+
+    # strip() quita SOLO whitespace real (no los marcadores ␠␉␊␍)
+    raw_txt = raw_txt.strip()
+
+    if not raw:
         try:
             cadena = ast.literal_eval(raw_txt)
             if not isinstance(cadena, str):
-                cadena = raw_txt.strip().strip('"').strip("'")
+                cadena = raw_txt
         except Exception:
-            cadena = raw_txt.strip().strip('"').strip("'")
+            cadena = raw_txt
+    else:
+        cadena = raw_txt
 
+    cadena = _decode_caso(cadena, eof_char=eof_char)
     return cadena, esperado
 
 def parsear_palabras_cli(raw_list):

@@ -1,4 +1,3 @@
-# %%
 BLOCK_TABLE_PATTERN = r"\\begin\{tabular\}(?:\{[^{}]*\})?(.*?)\\end\{tabular\}"
 STATE_PATTERN = r"\\\((.*?)\\\)|\$(.*?)\$"
 LATEX_LABEL_PATTERN = r"\\[a-zA-Z]+(?:\\[a-zA-Z]+)*\_*\s*"
@@ -16,7 +15,7 @@ def _extract_text(string: str):
     string = string.replace('$','')
     array_txt = string.split('&')
     return [txt.strip() for txt in array_txt]
-# %%
+
 def latex_table_to_afd(table: str) -> tuple[list,set,str|None,list[str],dict]:
     """
     Args:
