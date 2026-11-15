@@ -1,0 +1,16 @@
+\begin{table}[H]
+\centering
+\caption{Tabla de transición del AFD interno para NULL}
+\label{tab:afd_null}
+\begin{tabular}{lcccc}
+\textbf{Estado} & \textbf{$n$} & \textbf{$u$} & \textbf{$l$} & \textbf{$\Sigma_{o_4}$} \\
+\hline
+$\rightarrow q_0$ & $q_{N1}$ & $q_e$ & $q_e$ & $q_e$ \\
+$q_{N1}$ & $q_e$ & $q_{N2}$ & $q_e$ & $q_e$ \\
+$q_{N2}$ & $q_e$ & $q_e$ & $q_{N3}$ & $q_e$ \\
+$q_{N3}$ & $q_e$ & $q_e$ & $q_{N4}^*$ & $q_e$ \\
+$q_{N4}^*$ & $q_e$ & $q_e$ & $q_e$ & $q_e$ \\
+$q_e$ & $q_e$ & $q_e$ & $q_e$ & $q_e$ \\
+\hline
+\end{tabular}
+\end{table}

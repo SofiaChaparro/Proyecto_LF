@@ -1,0 +1,26 @@
+\begin{table}[H]
+\centering
+\caption{Tabla de transición del AFD interno para STRING}
+\label{tab:afd_string}
+\begin{tabular}{|c|c|c|c|c|c|c|c|}
+\hline
+\textbf{Estado} &
+\textbf{$\Sigma_{\text{q}}$} &
+\textbf{$\Sigma_{\text{e}}$} &
+\textbf{$\Sigma_{\text{H}}$} &
+\textbf{$\Sigma_{\text{c}}$} &
+\textbf{$\Sigma_{\text{cf}}$} &
+\textbf{$\Sigma_{\text{u}}$} &
+\textbf{$\Sigma_{\text{o}}$} \\ \hline
+
+\(\rightarrow q_0\) & \(q_1\) & \(q_e\) & \(q_e\) & \(q_e\) & \(q_e\) & \(q_e\) & \(q_e\) \\ \hline
+\(q_1\) & \(q_f^*\) & \(q_2\) & \(q_1\) & \(q_1\) & \(q_1\) & \(q_1\) & \(q_1\) \\ \hline
+\(q_2\) & \(q_1\) & \(q_1\) & \(q_e\) & \(q_1\) & \(q_1\) & \(q_3\) & \(q_e\) \\ \hline
+\(q_3\) & \(q_e\) & \(q_e\) & \(q_4\) & \(q_e\) & \(q_4\) & \(q_e\) & \(q_e\) \\ \hline
+\(q_4\) & \(q_e\) & \(q_e\) & \(q_5\) & \(q_e\) & \(q_5\) & \(q_e\) & \(q_e\) \\ \hline
+\(q_5\) & \(q_e\) & \(q_e\) & \(q_6\) & \(q_e\) & \(q_6\) & \(q_e\) & \(q_e\) \\ \hline
+\(q_6\) & \(q_e\) & \(q_e\) & \(q_1\) & \(q_e\) & \(q_1\) & \(q_e\) & \(q_e\) \\ \hline
+\(q_f^*\) & - & - & - & - & - & - & - \\ \hline
+\(q_e\) & - & - & - & - & - & - & - \\ \hline
+\end{tabular}
+\end{table}

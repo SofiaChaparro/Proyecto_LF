@@ -1,0 +1,16 @@
+\begin{table}[H]
+\centering
+\caption{Tabla de transición del AFD interno para TRUE}
+\label{tab:afd_true}
+\begin{tabular}{lccccc}
+\textbf{Estado} & \textbf{$t$} & \textbf{$r$} & \textbf{$u$} & \textbf{$e$} & \textbf{$\Sigma_{o_2}$} \\
+\hline
+$\rightarrow q_0$ & $q_{T1}$ & $q_e$ & $q_e$ & $q_e$ & $q_e$ \\
+$q_{T1}$ & $q_e$ & $q_{T2}$ & $q_e$ & $q_e$ & $q_e$ \\
+$q_{T2}$ & $q_e$ & $q_e$ & $q_{T3}$ & $q_e$ & $q_e$ \\
+$q_{T3}$ & $q_e$ & $q_e$ & $q_e$ & $q_{T4}^*$ & $q_e$ \\
+$q_{T4}^*$ & $q_e$ & $q_e$ & $q_e$ & $q_e$ & $q_e$ \\
+$q_e$ & $q_e$ & $q_e$ & $q_e$ & $q_e$ & $q_e$ \\
+\hline
+\end{tabular}
+\end{table}

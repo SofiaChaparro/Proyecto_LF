@@ -1,0 +1,20 @@
+\begin{table}[H]
+\centering
+\caption{Tabla de transición del AFD interno para NUMBER}
+\label{tab:afd_number}
+\begin{tabular}{lccccccc}
+\textbf{Estado} & \textbf{$\Sigma_{neg}$} & \textbf{$\Sigma_{sum}$} & \textbf{$\Sigma_{cero}$} & \textbf{$\Sigma_{num}$} & \textbf{$\Sigma_{punto}$} & \textbf{$\Sigma_{exp}$} & \textbf{$\Sigma_{N_{otro}}$} \\
+\hline
+$\rightarrow q_0$ & $q_{N1}$ & $q_e$ & $q_{N2}^*$ & $q_{N3}^*$ & $q_e$ & $q_e$ & $q_e$ \\
+$q_{N1}$ & $q_e$ & $q_e$ & $q_{N2}^*$ & $q_{N3}^*$ & $q_e$ & $q_e$ & $q_e$ \\
+$q_{N2}^*$ & $q_e$ & $q_e$ & $q_e$ & $q_e$ & $q_{N4}$ & $q_{N6}$ & $q_e$ \\
+$q_{N3}^*$ & $q_e$ & $q_e$ & $q_{N3}^*$ & $q_{N3}^*$ & $q_{N4}$ & $q_{N6}$ & $q_e$ \\
+$q_{N4}$ & $q_e$ & $q_e$ & $q_{N5}^*$ & $q_{N5}^*$ & $q_e$ & $q_e$ & $q_e$ \\
+$q_{N5}^*$ & $q_e$ & $q_e$ & $q_{N5}^*$ & $q_{N5}^*$ & $q_e$ & $q_{N6}$ & $q_e$ \\
+$q_{N6}$ & $q_{N7}$ & $q_{N7}$ & $q_{N8}^*$ & $q_{N8}^*$ & $q_e$ & $q_e$ & $q_e$ \\
+$q_{N7}$ & $q_e$ & $q_e$ & $q_{N8}^*$ & $q_{N8}^*$ & $q_e$ & $q_e$ & $q_e$ \\
+$q_{N8}^*$ & $q_e$ & $q_e$ & $q_{N8}^*$ & $q_{N8}^*$ & $q_e$ & $q_e$ & $q_e$ \\
+$q_e$ & $q_e$ & $q_e$ & $q_e$ & $q_e$ & $q_e$ & $q_e$ & $q_e$ \\
+\hline
+\end{tabular}
+\end{table}

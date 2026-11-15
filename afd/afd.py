@@ -123,7 +123,7 @@ class AFD:
         return cls.from_dict(data)
 
     @staticmethod
-    def concatenacion(*afds, renombrar=True):
+    def concatenacion(*afds, renombrar=True, expandir=True):
         """
         Concatena AFDs: L(res) = L(A1)·L(A2)·…·L(An).
         - Requiere que los estados sean disjuntos (auto-renombra con WARNING por defecto).
@@ -174,6 +174,8 @@ class AFD:
                 renombrados.append(afd)
 
         # ── 3) Construir NFA concatenado ──
+        if expandir:
+            renombrados = [AFD._expandir_a_concreto(a) for a in renombrados]
         new_sigma = set()
         for afd in renombrados:
             new_sigma |= afd.sigma
@@ -247,7 +249,9 @@ class AFD:
         F_res = {nombres[s] for s in finales_dfa}
         q0_res = nombres[inicio]
 
-        # ── 7) Unir alfabetos ──
+        if expandir:
+            return AFD(Q_res, new_sigma, delta_final, q0_res, F_res, alfabetos=None)
+        # ── FALLBACK: Unir alfabetos ──
         alfabetos_res = {}
         for afd in renombrados:
             for k, v in afd.alfabetos.items():
@@ -263,6 +267,138 @@ class AFD:
 
         return AFD(Q_res, new_sigma, delta_final, q0_res, F_res,
                    alfabetos_res or None)
+
+    @staticmethod
+    def _renombrar_afds(afds, renombrar):
+        """Disjunción de estados con prefijo A{i}_ (o ValueError si renombrar=False)."""
+        hay_colision = any(
+            afds[i].Q & afds[j].Q
+            for i in range(len(afds)) for j in range(i)
+        )
+        if not hay_colision:
+            return list(afds)
+        if not renombrar:
+            raise ValueError(
+                "Los AFDs comparten estados y renombrar=False. "
+                f"Colisiones: {[(i, j) for i in range(len(afds))
+                                 for j in range(i) if afds[i].Q & afds[j].Q]}"
+            )
+        warnings.warn("Los AFDs comparten estados; se renombran con A{i}_.",
+                      UserWarning, stacklevel=3)
+        out = []
+        for i, a in enumerate(afds):
+            p = f"A{i}_"
+            out.append(AFD(
+                {f"{p}{q}" for q in a.Q},
+                a.sigma,
+                {(f"{p}{q}", s): f"{p}{d}" for (q, s), d in a.delta.items()},
+                f"{p}{a.q0}",
+                {f"{p}{f}" for f in a.F},
+                a.alfabetos,
+            ))
+        return out
+
+
+    @staticmethod
+    def _subset_construction(nfa_delta, epsilon, new_q0, finales, sigma, alfabetos=None):
+        """ε-closure + subset construction → AFD con nombres q0, q1, …"""
+        def e_closure(states):
+            stack, seen = list(states), set(states)
+            while stack:
+                s = stack.pop()
+                for n in epsilon.get(s, ()):
+                    if n not in seen:
+                        seen.add(n); stack.append(n)
+            return frozenset(seen)
+
+        inicio = e_closure({new_q0})
+        visitados = {inicio}
+        delta_dfa = {}
+        F_dfa = {inicio} if inicio & finales else set()
+        cola = [inicio]
+        while cola:
+            sub = cola.pop()
+            for sym in sigma:
+                nxt = set()
+                for st in sub:
+                    if (st, sym) in nfa_delta:
+                        nxt.add(nfa_delta[(st, sym)])
+                if not nxt:
+                    continue
+                cerr = e_closure(nxt)
+                if cerr not in visitados:
+                    visitados.add(cerr)
+                    cola.append(cerr)
+                    if cerr & finales:
+                        F_dfa.add(cerr)
+                delta_dfa[(sub, sym)] = cerr
+
+        nombres = {s: f"q{i}" for i, s in enumerate(
+            sorted(visitados, key=lambda s: (len(s), sorted(s))))}
+        delta_final = {(nombres[s], sym): nombres[d] for (s, sym), d in delta_dfa.items()}
+        return AFD(
+            set(nombres.values()),
+            sigma,
+            delta_final,
+            nombres[inicio],
+            {nombres[s] for s in F_dfa},
+            alfabetos=alfabetos,
+        )
+
+
+    @staticmethod
+    def union(*afds, renombrar=True, expandir=True):
+        """L(res) = L(A1) ∪ L(A2) ∪ … ∪ L(An)."""
+        if not afds:
+            raise ValueError("Se requiere al menos un AFD.")
+        if len(afds) == 1:
+            return afds[0]
+
+        ren = AFD._renombrar_afds(afds, renombrar)
+        if expandir:
+            ren = [AFD._expandir_a_concreto(a) for a in ren]
+
+        new_q0 = "__UNION_START__"
+        epsilon = {new_q0: {a.q0 for a in ren}}
+
+        nfa_delta, sigma, finales = {}, set(), set()
+        for a in ren:
+            nfa_delta.update(a.delta)
+            sigma |= a.sigma
+            finales |= a.F
+
+        return AFD._subset_construction(
+            nfa_delta, epsilon, new_q0, finales, sigma, alfabetos=None
+        )
+
+
+    @staticmethod
+    def clausura_kleene(afd, cero=True):
+        """
+        L(res) = L(A)*   si cero=True  (acepta ε)
+        L(res) = L(A)+   si cero=False (exige ≥1 repetición)
+        """
+        if afd.alfabetos:
+            afd = AFD._expandir_a_concreto(afd)
+
+        new_q0 = "__KLEENE_START__"
+        epsilon = {new_q0: {afd.q0}}
+        for f in afd.F:
+            epsilon.setdefault(f, set()).add(afd.q0)
+
+        finales = set(afd.F) | ({new_q0} if cero else set())
+
+        return AFD._subset_construction(
+            afd.delta, epsilon, new_q0, finales, afd.sigma, alfabetos=None
+        )
+
+
+    @staticmethod
+    def lexer(*afds, renombrar=True):
+        """AFD que acepta CUALQUIER secuencia de tokens (incluida ε)."""
+        return AFD.clausura_kleene(
+            AFD.union(*afds, renombrar=renombrar, expandir=True), cero=True
+        )
 
     def procesar(self, palabra):
         estado_actual = self.q0
@@ -305,6 +441,20 @@ class AFD:
                 return False
             estado_actual = self.delta[(estado_actual, simbolo)]
         return estado_actual in self.F
+
+    @staticmethod
+    def _expandir_a_concreto(afd):
+        """DFA sobre alfabetos abstractos -> DFA sobre caracteres concretos."""
+        new_delta, new_sigma = {}, set()
+        for (q, sym), dst in afd.delta.items():
+            if sym in afd.alfabetos:
+                for c in afd.alfabetos[sym]:
+                    new_delta[(q, c)] = dst
+                    new_sigma.add(c)
+            else:
+                new_delta[(q, sym)] = dst     # símbolo literal (sin alfabeto)
+                new_sigma.add(sym)
+        return AFD(afd.Q, new_sigma, new_delta, afd.q0, afd.F, alfabetos=None)
 
     def simbolo_para_caracter(self, caracter):
         """
