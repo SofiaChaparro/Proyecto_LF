@@ -44,3 +44,10 @@ A -> LBRACKET E RBRACKET
 E -> U | ε
 U -> V U_opt
 U_opt -> COMMA U | ε
+
+Doc -> Element
+Element -> LT NAME AttrList ElementTail
+ElementTail -> SLASH_GT | GT Content LT_SLASH NAME GT
+AttrList -> NAME EQ STRING AttrList | ε
+Content -> Node Content | ε
+Node -> Element | TEXT

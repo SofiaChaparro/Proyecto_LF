@@ -387,11 +387,15 @@ class AFD:
         return out
 
     @staticmethod
-    def union(*afds, renombrar=True, expandir=True, nombres_inteligentes=True):
+    def union(*afds, renombrar=True, expandir=True,
+              nombres_inteligentes=True, nombres=None):
+        """L(res) = L(A0) ∪ L(A1) ∪ … ∪ L(An)."""
         if not afds:
             raise ValueError("Se requiere al menos un AFD.")
         if len(afds) == 1:
             return afds[0]
+        if nombres is not None and len(nombres) != len(afds):
+            raise ValueError("'nombres' debe tener la misma longitud que 'afds'")
 
         ren = AFD._renombrar_afds(afds, renombrar)
         if expandir:
@@ -400,16 +404,22 @@ class AFD:
         new_q0 = "__UNION_START__"
         epsilon = {new_q0: {a.q0 for a in ren}}
         nfa_delta, sigma, finales = {}, set(), set()
-        for a in ren:
+        finales_nfa_a_token = {}
+
+        for i, a in enumerate(ren):
             nfa_delta.update(a.delta)
             sigma |= a.sigma
-            finales |= a.F
+            for f in a.F:
+                finales.add(f)
+                if nombres is not None:
+                    finales_nfa_a_token.setdefault(f, nombres[i])
 
         naming = AFD._make_namer(ren) if nombres_inteligentes else None
         return AFD._subset_construction(
-            nfa_delta, epsilon, new_q0, finales, sigma, naming=naming
+            nfa_delta, epsilon, new_q0, finales, sigma,
+            naming=naming,
+            finales_nfa_a_token=finales_nfa_a_token if nombres else None,
         )
-
 
     @staticmethod
     def clausura_kleene(afd, cero=True, nombres_inteligentes=True):
