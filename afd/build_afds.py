@@ -10,6 +10,8 @@ from pathlib import Path
 from afd import AFD
 from conversor_afd import latex_table_to_afd
 
+_LATEX_CLEAN = re.compile(r"[{}\^]")
+
 # ─── Universo de caracteres ───
 UNIVERSE_PRINTABLE = set(chr(c) for c in range(0x20, 0x7F))
 EOF_CHAR = "\x04"
@@ -83,6 +85,12 @@ def resolver_clave(sym: str, alfabetos: dict) -> str | None:
             return tok
     return None
 
+def _norm_estado(s: str | None) -> str | None:
+    """'q_{T4}^*' -> 'q_T4' ; 'q_{N1}' -> 'q_N1' ; 'q0' -> 'q0'."""
+    if not isinstance(s, str):
+        return s
+    s = _LATEX_CLEAN.sub("", s).strip()
+    return s
 
 def main() -> int:
     script_dir   = Path(__file__).resolve().parent
@@ -105,6 +113,16 @@ def main() -> int:
         try:
             table = tex.read_text(encoding="utf-8").replace("\n", " ")
             Q, F, q0, sigma, delta = latex_table_to_afd(table)
+
+            Q_norm  = {_norm_estado(q) for q in Q}
+            F_norm  = {_norm_estado(f) for f in F}
+            q0_norm = _norm_estado(q0)
+            delta_norm = {
+                (_norm_estado(q), s): _norm_estado(d)
+                for (q, s), d in delta.items()
+            }
+            Q, F, q0, delta = Q_norm, F_norm, q0_norm, delta_norm
+
             alfabetos = REGISTRY[nombre]()
 
             # Normalizar claves de sigma y delta

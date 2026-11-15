@@ -1,4 +1,6 @@
 <script setup>
+import { ref } from 'vue'
+
 const highlightedLines = [
   {
     number: 1,
@@ -47,7 +49,7 @@ const highlightedLines = [
   {
     number: 8,
     segments: [
-      { text: '  "notes": "Pago pendiente" ' },
+      { text: '  "notes": "Pago pendiente por confirmar con el proveedor" ' },
       {
         text: '%',
         error: true,
@@ -67,45 +69,55 @@ const highlightedLines = [
 ]
 
 const tokens = [
-  { line: 1, type: 'Llave de apertura', value: '{', state: 'ok' },
-  { line: 2, type: 'Cadena', value: '"contract_id"', state: 'ok' },
-  { line: 2, type: 'Dos puntos', value: ':', state: 'ok' },
-  { line: 2, type: 'Cadena', value: '"CTR-2026-0042"', state: 'ok' },
-  { line: 2, type: 'Coma', value: ',', state: 'ok' },
-  { line: 3, type: 'Cadena', value: '"amount"', state: 'ok' },
-  { line: 3, type: 'Dos puntos', value: ':', state: 'ok' },
-  { line: 3, type: 'Número', value: '12500.50', state: 'ok' },
-  { line: 3, type: 'Coma', value: ',', state: 'ok' },
-  { line: 4, type: 'Cadena', value: '"currency"', state: 'ok' },
-  { line: 4, type: 'Dos puntos', value: ':', state: 'ok' },
-  { line: 4, type: 'Cadena', value: '"USD"', state: 'ok' },
-  { line: 4, type: 'Coma', value: ',', state: 'ok' },
-  { line: 5, type: 'Cadena', value: '"active"', state: 'ok' },
-  { line: 5, type: 'Dos puntos', value: ':', state: 'ok' },
-  { line: 5, type: 'Error léxico', value: 'tru', state: 'error' },
-  { line: 5, type: 'Coma', value: ',', state: 'ok' },
-  { line: 6, type: 'Cadena', value: '"email"', state: 'ok' },
-  { line: 6, type: 'Dos puntos', value: ':', state: 'ok' },
-  { line: 6, type: 'Cadena', value: '"ops@example.com"', state: 'ok' },
-  { line: 6, type: 'Coma', value: ',', state: 'ok' },
-  { line: 7, type: 'Cadena', value: '"retries"', state: 'ok' },
-  { line: 7, type: 'Dos puntos', value: ':', state: 'ok' },
-  { line: 7, type: 'Error léxico', value: '03', state: 'error' },
-  { line: 7, type: 'Coma', value: ',', state: 'ok' },
-  { line: 8, type: 'Cadena', value: '"notes"', state: 'ok' },
-  { line: 8, type: 'Dos puntos', value: ':', state: 'ok' },
-  { line: 8, type: 'Cadena', value: '"Pago pendiente"', state: 'ok' },
-  { line: 8, type: 'Error léxico', value: '%', state: 'error' },
-  { line: 8, type: 'Coma', value: ',', state: 'ok' },
-  { line: 9, type: 'Cadena', value: '"version"', state: 'ok' },
-  { line: 9, type: 'Dos puntos', value: ':', state: 'ok' },
-  { line: 9, type: 'Cadena', value: '"1.0"', state: 'ok' },
-  { line: 10, type: 'Llave de cierre', value: '}', state: 'ok' },
-  { line: 10, type: 'Fin de entrada', value: 'EOF', state: 'ok' }
+  { token: '{', lexema: '{', fila: 1, col: 1 },
+  { token: 'STRING', lexema: '"contract_id"', fila: 2, col: 3 },
+  { token: ':', lexema: ':', fila: 2, col: 16 },
+  { token: 'STRING', lexema: '"CTR-2026-0042"', fila: 2, col: 18 },
+  { token: ',', lexema: ',', fila: 2, col: 33 },
+  { token: 'STRING', lexema: '"amount"', fila: 3, col: 3 },
+  { token: ':', lexema: ':', fila: 3, col: 11 },
+  { token: 'NUMBER', lexema: '12500.50', fila: 3, col: 13 },
+  { token: ',', lexema: ',', fila: 3, col: 21 },
+  { token: 'STRING', lexema: '"currency"', fila: 4, col: 3 },
+  { token: ':', lexema: ':', fila: 4, col: 13 },
+  { token: 'STRING', lexema: '"USD"', fila: 4, col: 15 },
+  { token: ',', lexema: ',', fila: 4, col: 20 },
+  { token: 'STRING', lexema: '"active"', fila: 5, col: 3 },
+  { token: ':', lexema: ':', fila: 5, col: 11 },
+  { token: 'ERROR', lexema: 'tru', fila: 5, col: 13 },
+  { token: ',', lexema: ',', fila: 5, col: 16 },
+  { token: 'STRING', lexema: '"email"', fila: 6, col: 3 },
+  { token: ':', lexema: ':', fila: 6, col: 10 },
+  { token: 'STRING', lexema: '"ops@example.com"', fila: 6, col: 12 },
+  { token: ',', lexema: ',', fila: 6, col: 29 },
+  { token: 'STRING', lexema: '"retries"', fila: 7, col: 3 },
+  { token: ':', lexema: ':', fila: 7, col: 12 },
+  { token: 'ERROR', lexema: '03', fila: 7, col: 14 },
+  { token: ',', lexema: ',', fila: 7, col: 16 },
+  { token: 'STRING', lexema: '"notes"', fila: 8, col: 3 },
+  { token: ':', lexema: ':', fila: 8, col: 10 },
+  {
+    token: 'STRING',
+    lexema: '"Pago pendiente por confirmar con el proveedor"',
+    fila: 8,
+    col: 12
+  },
+  { token: 'ERROR', lexema: '%', fila: 8, col: 60 },
+  { token: ',', lexema: ',', fila: 8, col: 61 },
+  { token: 'STRING', lexema: '"version"', fila: 9, col: 3 },
+  { token: ':', lexema: ':', fila: 9, col: 12 },
+  { token: 'STRING', lexema: '"1.0"', fila: 9, col: 14 },
+  { token: '}', lexema: '}', fila: 10, col: 1 },
+  { token: 'EOF', lexema: 'EOF', fila: 10, col: 2 }
 ]
 
 const tokenCount = tokens.length
-const errorTokenCount = tokens.filter((token) => token.state === 'error').length
+const errorTokenCount = tokens.filter((token) => token.token === 'ERROR').length
+const activeTokenIndex = ref(null)
+
+function toggleToken(index) {
+  activeTokenIndex.value = activeTokenIndex.value === index ? null : index
+}
 </script>
 
 <template>
@@ -159,50 +171,60 @@ const errorTokenCount = tokens.filter((token) => token.state === 'error').length
         <header class="card-header">
           <div class="card-header__text">
             <h3 id="tokens-title" class="card-title">Tokens emitidos</h3>
-            <p class="card-subtitle">Correspondencia entre posición, tipo y valor.</p>
+            <p class="card-subtitle">
+              Selecciona una píldora para inspeccionar su lexema y su posición.
+            </p>
           </div>
           <span class="card-count">
             {{ tokenCount }} tokens
             <span class="card-count__separator" aria-hidden="true">·</span>
-            {{ errorTokenCount }} con error
+            <span class="card-count__error">{{ errorTokenCount }} con error</span>
           </span>
         </header>
 
-        <div class="token-scroll" tabindex="0">
-          <table class="token-table">
-            <caption class="sr-only">
-              Tokens emitidos durante el análisis léxico de ejemplo
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Línea</th>
-                <th scope="col">Tipo</th>
-                <th scope="col">Valor</th>
-                <th scope="col">Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="(token, index) in tokens"
-                :key="`${token.line}-${index}`"
-                :class="{ 'token-row--error': token.state === 'error' }"
-              >
-                <td class="token-line">{{ token.line }}</td>
-                <td>{{ token.type }}</td>
-                <td><code class="token-value">{{ token.value }}</code></td>
-                <td>
-                  <span
-                    class="token-status"
-                    :class="
-                      token.state === 'error' ? 'token-status--error' : 'token-status--ok'
-                    "
-                  >
-                    {{ token.state === 'error' ? 'Error' : 'Válido' }}
+        <div class="token-inspector">
+          <div class="token-inspector__bar">
+            <span class="token-inspector__title">Inspector léxico</span>
+            <span class="token-inspector__hint">Un token activo a la vez</span>
+          </div>
+
+          <div class="token-pills" role="group" aria-label="Tokens emitidos">
+            <button
+              v-for="(token, index) in tokens"
+              :key="`${token.fila}-${token.col}-${index}`"
+              class="token-pill"
+              :class="{
+                'token-pill--active': activeTokenIndex === index,
+                'token-pill--error': token.token === 'ERROR'
+              }"
+              type="button"
+              :aria-expanded="activeTokenIndex === index"
+              :aria-label="`${token.token}, lexema ${token.lexema}, línea ${token.fila}, columna ${token.col}`"
+              @click="toggleToken(index)"
+            >
+              <span class="token-pill__name">{{ token.token }}</span>
+              <span class="token-pill__details" aria-hidden="true">
+                <span class="token-pill__details-inner">
+                  <span class="token-pill__divider">|</span>
+                  <span class="token-pill__lexeme" :title="token.lexema">
+                    {{ token.lexema }}
                   </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                  <span class="token-pill__meta">[{{ token.fila }}:{{ token.col }}]</span>
+                </span>
+              </span>
+            </button>
+          </div>
+
+          <div class="token-inspector__footer">
+            <span>Selección única. Vuelve a pulsar un token para colapsarlo.</span>
+            <span class="token-inspector__active" aria-live="polite">
+              {{
+                activeTokenIndex === null
+                  ? 'Ningún token activo'
+                  : `Token activo: ${tokens[activeTokenIndex].token}`
+              }}
+            </span>
+          </div>
         </div>
       </section>
 
@@ -358,13 +380,22 @@ const errorTokenCount = tokens.filter((token) => token.state === 'error').length
 }
 
 .card-count--error {
-  background-color: var(--color-error-bg);
-  border-color: var(--color-error-border);
-  color: var(--color-error);
+  background-color: #fef2f2;
+  border-color: #fecaca;
+  color: #dc2626;
 }
 
 .card-count__separator {
   color: var(--color-text-muted);
+}
+
+.card-count__error {
+  display: inline-block;
+  padding: 0 5px;
+  background-color: #fef2f2;
+  border-radius: 4px;
+  color: #dc2626;
+  font-weight: 600;
 }
 
 .code-view {
@@ -428,94 +459,172 @@ const errorTokenCount = tokens.filter((token) => token.state === 'error').length
   border-radius: 1px;
 }
 
-.token-scroll {
+.token-inspector {
+  display: flex;
   flex: 1;
-  max-height: 420px;
-  overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border-strong) transparent;
+  flex-direction: column;
+  margin: 16px;
+  overflow: hidden;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
 }
 
-.token-table {
-  width: 100%;
-  min-width: 500px;
-  border-collapse: collapse;
-  font-size: 0.76rem;
+.token-inspector__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  background-color: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
 }
 
-.token-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 8px 12px;
-  background-color: var(--color-surface-muted);
-  border-bottom: 1px solid var(--color-border);
-  color: var(--color-text-muted);
-  font-size: 0.64rem;
+.token-inspector__title {
+  color: #64748b;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
   font-weight: 650;
-  letter-spacing: 0.05em;
-  text-align: left;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.token-inspector__hint {
+  color: #64748b;
+  font-size: 0.66rem;
   white-space: nowrap;
 }
 
-.token-table td {
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--color-border);
-  color: var(--color-text-secondary);
-  vertical-align: middle;
+.token-pills {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: 6px;
+  min-height: 160px;
+  padding: 16px 14px;
 }
 
-.token-table tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-.token-row--error {
-  background-color: #fdf6f6;
-}
-
-.token-row--error td {
-  color: var(--color-error-strong);
-}
-
-.token-line {
-  width: 54px;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  text-align: right;
-}
-
-.token-value {
-  color: var(--color-text);
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  white-space: nowrap;
-}
-
-.token-row--error .token-value {
-  color: var(--color-error-strong);
-  font-weight: 650;
-}
-
-.token-status {
-  display: inline-block;
-  padding: 1px 6px;
-  border: 1px solid var(--color-border);
+.token-pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 4px 9px;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
   border-radius: 999px;
-  font-size: 0.62rem;
-  font-weight: 600;
+  color: #1e293b;
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  line-height: 1.45;
+  white-space: nowrap;
+  transition:
+    background-color 220ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 220ms cubic-bezier(0.4, 0, 0.2, 1),
+    color 220ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.token-pill:hover:not(.token-pill--active):not(.token-pill--error) {
+  background-color: #ffffff;
+  border-color: #94a3b8;
+  color: #1e293b;
+}
+
+.token-pill:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
+.token-pill--error {
+  background-color: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.token-pill--error .token-pill__name {
+  color: #b91c1c;
+}
+
+.token-pill--active {
+  background-color: #eff6ff;
+  border-color: #3b82f6;
+  box-shadow: none;
+}
+
+.token-pill__name {
+  flex: 0 0 auto;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.token-pill--active .token-pill__name {
+  color: #1d4ed8;
+}
+
+.token-pill__details {
+  display: grid;
+  grid-template-columns: minmax(0, 0fr);
+  min-width: 0;
+  opacity: 0;
+  transition:
+    grid-template-columns 220ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 160ms cubic-bezier(0.4, 0, 0.2, 1),
+    margin-left 220ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.token-pill--active .token-pill__details {
+  grid-template-columns: minmax(0, 1fr);
+  margin-left: 7px;
+  opacity: 1;
+}
+
+.token-pill__details-inner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
   white-space: nowrap;
 }
 
-.token-status--ok {
-  background-color: var(--color-surface-muted);
-  color: var(--color-text-muted);
+.token-pill__divider {
+  color: #cbd5e1;
 }
 
-.token-status--error {
-  background-color: var(--color-error-bg);
-  border-color: var(--color-error-border);
-  color: var(--color-error-strong);
+.token-pill__lexeme {
+  display: inline-block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(400px, 30ch);
+  overflow: hidden;
+  color: #334155;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.token-pill__meta {
+  flex: 0 0 auto;
+  color: #334155;
+  font-size: 0.66rem;
+  opacity: 0.92;
+}
+
+.token-inspector__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  border-top: 1px solid #e2e8f0;
+  color: #64748b;
+  font-size: 0.65rem;
+}
+
+.token-inspector__active {
+  color: #64748b;
+  white-space: nowrap;
 }
 
 .result-card {
@@ -652,10 +761,6 @@ const errorTokenCount = tokens.filter((token) => token.state === 'error').length
   .analysis-card--wide {
     grid-column: auto;
   }
-
-  .token-scroll {
-    max-height: 360px;
-  }
 }
 
 @media (max-width: 640px) {
@@ -674,22 +779,69 @@ const errorTokenCount = tokens.filter((token) => token.state === 'error').length
   }
 
   .code-view {
+    overflow-x: hidden;
     font-size: 0.73rem;
   }
 
-  .token-table {
+  .code-line {
     min-width: 0;
   }
 
-  .token-table th,
-  .token-table td {
-    padding-right: 8px;
-    padding-left: 8px;
+  .code-line__content {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
   }
 
-  .token-table th:nth-child(4),
-  .token-table td:nth-child(4) {
+  .token-inspector {
+    margin: 12px;
+  }
+
+  .token-inspector__hint {
     display: none;
+  }
+
+  .token-pill {
+    font-size: 0.68rem;
+  }
+
+  .token-pill--active {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    row-gap: 4px;
+    white-space: normal;
+  }
+
+  .token-pill--active .token-pill__details {
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    margin-top: 2px;
+    margin-left: 0;
+  }
+
+  .token-pill--active .token-pill__details-inner {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    white-space: normal;
+  }
+
+  .token-pill__lexeme {
+    max-width: min(240px, 30ch);
+  }
+
+  .token-pill__meta {
+    margin-left: auto;
+  }
+
+  .token-inspector__footer {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .token-inspector__active {
+    white-space: normal;
   }
 
   .result-stack {

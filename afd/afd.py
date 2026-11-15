@@ -19,7 +19,7 @@ WS_DECODE = {
 EPSILON_TOKENS = {'ε', '<ε>', '<EPSILON>', '<EMPTY>', '∅'}
 
 class AFD:
-    def __init__(self, Q, sigma, delta, q0, F, alfabetos=None):
+    def __init__(self, Q, sigma, delta, q0, F, alfabetos=None,finales_a_token=None):
         """
         Inicializa un AFD con sus componentes formales.
 
@@ -69,47 +69,35 @@ class AFD:
                             f"Los alfabetos simbólicos deben ser disjuntos."
                         )
                     vistos[c] = nombre
+        self.finales_a_token = dict(finales_a_token or {})
 
-    def to_dict(self) -> dict:
-        """Representación JSON-safe del AFD."""
-        return {
+    def to_dict(self):
+        d = {
             "Q":     sorted(self.Q),
             "F":     sorted(self.F),
             "q0":    self.q0,
             "sigma": sorted(self.sigma),
-            # delta: [(estado, simbolo, destino), ...]
-            "delta": [
-                [estado, simbolo, destino]
-                for (estado, simbolo), destino in self.delta.items()
-            ],
-            # alfabetos: {simbolo: [caracteres...]}  (None si no hay)
+            "delta": [[q, s, dst] for (q, s), dst in self.delta.items()],
             "alfabetos": (
                 {k: sorted(v) for k, v in self.alfabetos.items()}
                 if self.alfabetos else None
             ),
         }
+        if self.finales_a_token:                      # ← nuevo
+            d["finales_a_token"] = dict(self.finales_a_token)
+        return d
 
     @classmethod
-    def from_dict(cls, data: dict) -> AFD:
+    def from_dict(cls, data):
         Q     = set(data["Q"])
         F     = set(data["F"])
         q0    = data["q0"]
         sigma = set(data["sigma"])
-
-        delta = {}
-        for item in data["delta"]:
-            if len(item) != 3:
-                raise ValueError(f"Entrada de delta inválida: {item!r}")
-            estado, simbolo, destino = item
-            delta[(estado, simbolo)] = destino
-
-        alfabetos_raw = data.get("alfabetos")
-        alfabetos = (
-            {k: set(v) for k, v in alfabetos_raw.items()}
-            if alfabetos_raw else None
-        )
-
-        return cls(Q, sigma, delta, q0, F, alfabetos)
+        delta = {(q, s): d for q, s, d in data["delta"]}
+        alf_raw = data.get("alfabetos")
+        alfabetos = ({k: set(v) for k, v in alf_raw.items()} if alf_raw else None)
+        fat = data.get("finales_a_token")             # ← nuevo
+        return cls(Q, sigma, delta, q0, F, alfabetos, finales_a_token=fat)
 
     def guardar_json(self, path) -> None:
         Path(path).write_text(
@@ -117,13 +105,149 @@ class AFD:
             encoding="utf-8",
         )
 
+    @staticmethod
+    def _estados_muertos(afd):
+        """Estados desde los que NO se puede alcanzar ningún F."""
+        reverse = {}
+        for (q, s), dst in afd.delta.items():
+            reverse.setdefault(dst, set()).add(q)
+        vivos = set(afd.F)
+        stack = list(afd.F)
+        while stack:
+            x = stack.pop()
+            for p in reverse.get(x, ()):
+                if p not in vivos:
+                    vivos.add(p)
+                    stack.append(p)
+        return afd.Q - vivos
+
+
+    @staticmethod
+    def _subset_construction(nfa_delta, epsilon, new_q0, finales, sigma,
+                             naming=None, finales_nfa_a_token=None):
+        """
+        finales_nfa_a_token: dict {nfa_final_state: token_name}.
+            Si se provee, se construye self.finales_a_token en el resultado.
+        """
+        def e_closure(states):
+            stack, seen = list(states), set(states)
+            while stack:
+                s = stack.pop()
+                for n in epsilon.get(s, ()):
+                    if n not in seen:
+                        seen.add(n); stack.append(n)
+            return frozenset(seen)
+
+        inicio = e_closure({new_q0})
+        visitados = {inicio}
+        delta_dfa = {}
+        F_dfa = {inicio} if inicio & finales else set()
+        cola = [inicio]
+        while cola:
+            sub = cola.pop()
+            for sym in sigma:
+                nxt = {nfa_delta[(st, sym)] for st in sub if (st, sym) in nfa_delta}
+                if not nxt:
+                    continue
+                cerr = e_closure(nxt)
+                if cerr not in visitados:
+                    visitados.add(cerr)
+                    cola.append(cerr)
+                    if cerr & finales:
+                        F_dfa.add(cerr)
+                delta_dfa[(sub, sym)] = cerr
+
+        # ── Nombres ──
+        if naming is not None:
+            nombres = {s: naming(s, s == inicio) for s in visitados}
+        else:
+            nombres = {s: f"q{i}" for i, s in enumerate(
+                sorted(visitados, key=lambda s: (len(s), sorted(s))))}
+
+        # Desambiguar colisiones
+        from collections import Counter
+        seen = Counter()
+        nombres_final = {}
+        for s in [inicio] + [x for x in visitados if x != inicio]:
+            b = nombres[s]
+            nombres_final[s] = f"{b}_{seen[b]}" if seen[b] else b
+            seen[b] += 1
+
+        delta_final = {(nombres_final[s], sym): nombres_final[d]
+                       for (s, sym), d in delta_dfa.items()}
+        resultado = AFD(
+            set(nombres_final.values()), sigma, delta_final,
+            nombres_final[inicio],
+            {nombres_final[s] for s in F_dfa},
+        )
+
+        # ── Construir finales_a_token ──
+        if finales_nfa_a_token:
+            mapa = {}
+            for sub, nombre in nombres_final.items():
+                if sub not in F_dfa:
+                    continue
+                tokens = {finales_nfa_a_token[s] for s in sub
+                          if s in finales_nfa_a_token}
+                if not tokens:
+                    continue
+                if len(tokens) > 1:
+                    warnings.warn(
+                        f"Estado final '{nombre}' representa varios tokens "
+                        f"{sorted(tokens)}; se elige '{min(tokens)}'.",
+                        UserWarning, stacklevel=3,
+                    )
+                mapa[nombre] = min(tokens)
+            resultado.finales_a_token = mapa
+
+        return resultado
+
+    @staticmethod
+    def _make_namer(afds_prefijados, prefijo="A"):
+        """
+        Devuelve naming(subset, es_inicio) -> str.
+        - inicio -> 'q0'
+        - solo muertos -> 'q_e'
+        - 1 solo vivo -> nombre sin prefijo (si no colisiona)
+        - varios vivos -> 's_<a>_<b>'
+        """
+        muertos = set()
+        for a in afds_prefijados:
+            muertos |= AFD._estados_muertos(a)
+        from collections import Counter
+        base_count = Counter()
+        for a in afds_prefijados:
+            for q in a.Q:
+                base_count[q] += 1
+
+        def naming(subset, es_inicio):
+            if es_inicio:
+                return "q0"
+            if subset and all(s in muertos for s in subset):
+                return "q_e"
+            vivos = [s for s in subset if s not in muertos]
+            if len(vivos) == 1:
+                s = vivos[0]
+                # s = "A<i>_<base>"
+                if s.startswith(prefijo) and "_" in s:
+                    base = s.split("_", 1)[1]
+                    if base_count[base] == 1:
+                        return base
+                return s
+            return "s_" + "_".join(sorted(vivos)[:2])[:40]
+
+        return naming
+
     @classmethod
     def cargar_json(cls, path) -> AFD:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         return cls.from_dict(data)
 
+    def clasificar(self, estado: str):
+            """Token que representa 'estado', o None si no es final."""
+            return self.finales_a_token.get(estado)
     @staticmethod
-    def concatenacion(*afds, renombrar=True, expandir=True):
+    def concatenacion(*afds,nombres_inteligentes=True, renombrar=True, expandir=True):
         """
         Concatena AFDs: L(res) = L(A1)·L(A2)·…·L(An).
         - Requiere que los estados sean disjuntos (auto-renombra con WARNING por defecto).
@@ -199,62 +323,24 @@ class AFD:
                 UserWarning, stacklevel=2,
             )
 
-        # ── 4) ε-closure ──
-        def e_closure(states):
-            stack = list(states)
-            cerr = set(states)
-            while stack:
-                s = stack.pop()
-                for nxt in epsilon.get(s, ()):
-                    if nxt not in cerr:
-                        cerr.add(nxt)
-                        stack.append(nxt)
-            return frozenset(cerr)
-
-        # ── 5) Subset construction ──
-        inicio = e_closure({new_q0})
-        estados_dfa = {inicio}
-        delta_dfa   = {}
-        finales_dfa = set()
-        if inicio & finales_reales:
-            finales_dfa.add(inicio)
-
-        cola = [inicio]
-        while cola:
-            sub = cola.pop()
-            for sym in new_sigma:
-                siguientes = set()
-                for st in sub:
-                    if (st, sym) in nfa_delta:
-                        siguientes.add(nfa_delta[(st, sym)])
-                if not siguientes:
-                    continue   # transición parcial
-                cerr = e_closure(siguientes)
-                if cerr not in estados_dfa:
-                    estados_dfa.add(cerr)
-                    cola.append(cerr)
-                    if cerr & finales_reales:
-                        finales_dfa.add(cerr)
-                delta_dfa[(sub, sym)] = cerr
-
-        # ── 6) Nombrar estados del resultado ──
-        orden = sorted(estados_dfa, key=lambda s: (len(s), sorted(s)))
-        nombres = {sub: f"q{i}" for i, sub in enumerate(orden)}
-
-        delta_final = {}
-        for (sub, sym), dst in delta_dfa.items():
-            delta_final[(nombres[sub], sym)] = nombres[dst]
-
-        Q_res = set(nombres.values())
-        F_res = {nombres[s] for s in finales_dfa}
-        q0_res = nombres[inicio]
+        # ── 4-6) Subset construction con nombres semánticos ──
+        naming = AFD._make_namer(renombrados) if nombres_inteligentes else None
+        resultado = AFD._subset_construction(
+            nfa_delta,
+            epsilon,
+            new_q0,
+            finales_reales,
+            new_sigma,
+            naming=naming,
+        )
 
         if expandir:
-            return AFD(Q_res, new_sigma, delta_final, q0_res, F_res, alfabetos=None)
-        # ── FALLBACK: Unir alfabetos ──
+            return resultado
+
+        # ── FALLBACK (expandir=False): unir alfabetos ──
         alfabetos_res = {}
         for afd in renombrados:
-            for k, v in afd.alfabetos.items():
+            for k, v in (afd.alfabetos or {}).items():
                 if k in alfabetos_res and alfabetos_res[k] != v:
                     warnings.warn(
                         f"Alfabeto '{k}' definido de forma distinta en varios AFDs; "
@@ -265,8 +351,10 @@ class AFD:
                 else:
                     alfabetos_res.setdefault(k, set()).update(v)
 
-        return AFD(Q_res, new_sigma, delta_final, q0_res, F_res,
-                   alfabetos_res or None)
+        return AFD(
+            resultado.Q, resultado.sigma, resultado.delta,
+            resultado.q0, resultado.F, alfabetos_res or None,
+        )
 
     @staticmethod
     def _renombrar_afds(afds, renombrar):
@@ -298,57 +386,8 @@ class AFD:
             ))
         return out
 
-
     @staticmethod
-    def _subset_construction(nfa_delta, epsilon, new_q0, finales, sigma, alfabetos=None):
-        """ε-closure + subset construction → AFD con nombres q0, q1, …"""
-        def e_closure(states):
-            stack, seen = list(states), set(states)
-            while stack:
-                s = stack.pop()
-                for n in epsilon.get(s, ()):
-                    if n not in seen:
-                        seen.add(n); stack.append(n)
-            return frozenset(seen)
-
-        inicio = e_closure({new_q0})
-        visitados = {inicio}
-        delta_dfa = {}
-        F_dfa = {inicio} if inicio & finales else set()
-        cola = [inicio]
-        while cola:
-            sub = cola.pop()
-            for sym in sigma:
-                nxt = set()
-                for st in sub:
-                    if (st, sym) in nfa_delta:
-                        nxt.add(nfa_delta[(st, sym)])
-                if not nxt:
-                    continue
-                cerr = e_closure(nxt)
-                if cerr not in visitados:
-                    visitados.add(cerr)
-                    cola.append(cerr)
-                    if cerr & finales:
-                        F_dfa.add(cerr)
-                delta_dfa[(sub, sym)] = cerr
-
-        nombres = {s: f"q{i}" for i, s in enumerate(
-            sorted(visitados, key=lambda s: (len(s), sorted(s))))}
-        delta_final = {(nombres[s], sym): nombres[d] for (s, sym), d in delta_dfa.items()}
-        return AFD(
-            set(nombres.values()),
-            sigma,
-            delta_final,
-            nombres[inicio],
-            {nombres[s] for s in F_dfa},
-            alfabetos=alfabetos,
-        )
-
-
-    @staticmethod
-    def union(*afds, renombrar=True, expandir=True):
-        """L(res) = L(A1) ∪ L(A2) ∪ … ∪ L(An)."""
+    def union(*afds, renombrar=True, expandir=True, nombres_inteligentes=True):
         if not afds:
             raise ValueError("Se requiere al menos un AFD.")
         if len(afds) == 1:
@@ -360,24 +399,20 @@ class AFD:
 
         new_q0 = "__UNION_START__"
         epsilon = {new_q0: {a.q0 for a in ren}}
-
         nfa_delta, sigma, finales = {}, set(), set()
         for a in ren:
             nfa_delta.update(a.delta)
             sigma |= a.sigma
             finales |= a.F
 
+        naming = AFD._make_namer(ren) if nombres_inteligentes else None
         return AFD._subset_construction(
-            nfa_delta, epsilon, new_q0, finales, sigma, alfabetos=None
+            nfa_delta, epsilon, new_q0, finales, sigma, naming=naming
         )
 
 
     @staticmethod
-    def clausura_kleene(afd, cero=True):
-        """
-        L(res) = L(A)*   si cero=True  (acepta ε)
-        L(res) = L(A)+   si cero=False (exige ≥1 repetición)
-        """
+    def clausura_kleene(afd, cero=True, nombres_inteligentes=True):
         if afd.alfabetos:
             afd = AFD._expandir_a_concreto(afd)
 
@@ -385,19 +420,53 @@ class AFD:
         epsilon = {new_q0: {afd.q0}}
         for f in afd.F:
             epsilon.setdefault(f, set()).add(afd.q0)
-
         finales = set(afd.F) | ({new_q0} if cero else set())
 
+        naming = (AFD._make_namer([afd]) if nombres_inteligentes else None)
         return AFD._subset_construction(
-            afd.delta, epsilon, new_q0, finales, afd.sigma, alfabetos=None
+            afd.delta, epsilon, new_q0, finales, afd.sigma, naming=naming
         )
 
 
     @staticmethod
-    def lexer(*afds, renombrar=True):
-        """AFD que acepta CUALQUIER secuencia de tokens (incluida ε)."""
-        return AFD.clausura_kleene(
-            AFD.union(*afds, renombrar=renombrar, expandir=True), cero=True
+    def lexer(*afds, nombres=None, renombrar=True, nombres_inteligentes=True):
+        """
+        AFD que reconoce (L(A0) ∪ L(A1) ∪ …)* y anota qué token emite cada
+        estado final (via self.finales_a_token).
+
+        nombres: list[str] | None — nombre del token para cada AFD.
+                 Default: ["T0", "T1", …].
+        """
+        if not afds:
+            raise ValueError("Se requiere al menos un AFD.")
+        if nombres is None:
+            nombres = [f"T{i}" for i in range(len(afds))]
+        if len(nombres) != len(afds):
+            raise ValueError("'nombres' debe tener la misma longitud que 'afds'")
+
+        # ── Renombrar + expandir ──
+        ren = AFD._renombrar_afds(afds, renombrar)
+        ren = [AFD._expandir_a_concreto(a) for a in ren]
+
+        # ── NFA: start global S + Kleene ──
+        S = "__LEX_START__"
+        epsilon = {S: {a.q0 for a in ren}}
+        nfa_delta, sigma, finales_nfa = {}, set(), set()
+        finales_nfa_a_token = {}
+        for i, a in enumerate(ren):
+            nfa_delta.update(a.delta)
+            sigma |= a.sigma
+            for f in a.F:
+                finales_nfa.add(f)
+                epsilon.setdefault(f, set()).add(S)         # kleene
+                finales_nfa_a_token.setdefault(f, nombres[i])
+
+        # ── Subset construction + mapa de tokens ──
+        naming = AFD._make_namer(ren) if nombres_inteligentes else None
+        return AFD._subset_construction(
+            nfa_delta, epsilon, S, finales_nfa, sigma,
+            naming=naming,
+            finales_nfa_a_token=finales_nfa_a_token,
         )
 
     def procesar(self, palabra):

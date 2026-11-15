@@ -16,7 +16,7 @@ AFD_BIN="$SCRIPT_DIR/../../afd/afd.py"
 AFD_DEF="$SCRIPT_DIR/AFD_Def"
 EXAMPLES_DIR="$SCRIPT_DIR"
 
-for f in "$AFD_BIN" "$AFD_DEF/ALL_lexer.json"; do
+for f in "$AFD_BIN" "$AFD_DEF/ALL_lexer2.json"; do
     [[ -f "$f" ]] || { echo "ERROR: falta $f" >&2; exit 1; }
 done
 
