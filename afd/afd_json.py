@@ -295,6 +295,7 @@ def main(argv=None) -> int:
         return 1
 
     union_afd, kleene_afd = construir_afds()
+    union_afd.
     errores = 0
 
     for path in args.seq or []:

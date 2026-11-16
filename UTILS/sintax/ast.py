@@ -1,3 +1,4 @@
+import json
 from dataclasses import dataclass
 from typing import Any
 from parser_ll import Nodo
@@ -20,7 +21,7 @@ def cst_to_ast(nodo: Nodo) -> AstNode | None:
         td = hijo.token_data
         lex = td['lexema']
         if hijo.simbolo == 'STRING':
-            val = lex[1:-1]  # Quitar comillas externas (en Fase 3 decodificar escapes)
+            val = json.loads(lex)
             return AstNode('string', val, td['fila'], td['col'])
         elif hijo.simbolo == 'NUMBER':
             val = float(lex) if ('.' in lex or 'e' in lex.lower()) else int(lex)

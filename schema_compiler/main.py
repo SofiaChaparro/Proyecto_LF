@@ -1,4 +1,4 @@
-from compiler.lexer import tokenize_json
+from compiler.lexer import tokenizar_con_recuperacion
 from compiler.parser_ll1 import read_glc, compute_sets, build_parsing_table, parse_ll1
 from compiler.ast_builder import cst_to_ast
 from compiler.semantic import SymbolTable, compile_schema_ast, detect_unproductive_cycles, SemanticError
@@ -119,9 +119,46 @@ SCHEMA_ERROR_CICLO = """
 }
 """
 
+SCHEMA_AVANZADO = r"""
+{
+  "type": "object",
+  "required": ["version", "rol", "codigo", "contacto"],
+  "properties": {
+    "version": { "const": "2.0" },
+    "rol": { "enum": ["ADMIN", "EDITOR", "LECTOR"] },
+    "codigo": { "type": "string", "pattern": "^PRD-[0-9]{4}$" },
+    "contacto": {
+      "anyOf": [
+        { "type": "object", "required": ["email"], "properties": { "email": { "type": "string", "pattern": "^[a-z]+@[a-z]+\\.[a-z]{2,}$" } } },
+        { "type": "object", "required": ["telefono"], "properties": { "telefono": { "type": "string", "pattern": "^[0-9]{10}$" } } }
+      ]
+    }
+  }
+}
+"""
+
+PAYLOAD_AVANZADO_OK = """
+{
+  "version": "2.0",
+  "rol": "ADMIN",
+  "codigo": "PRD-2026",
+  "contacto": { "telefono": "3001234567" }
+}
+"""
+
+PAYLOAD_AVANZADO_FAIL = """
+{
+  "version": "1.0",
+  "rol": "INVITADO",
+  "codigo": "PRD-2026",
+  "contacto": { "email": "correo-sin-arroba" }
+}
+"""
+
 if __name__ == "__main__":
     print("--- PRUEBA 1: Esquema válido ---")
     ir, symtab = compilar_esquema(SCHEMA_VALIDO)
+    ir_avanzado, symtab_avanzado = compilar_esquema(SCHEMA_AVANZADO)
     print("Compilación exitosa. Punteros indexados:", list(symtab.schemas_by_pointer.keys()))
     print("Tier B (máscara required raíz):", bin(ir.tier_b.required_target_mask))
     print("Tier C (pattern en id):", ir.tier_a.properties["id"].tier_c.pattern)
@@ -141,7 +178,7 @@ if __name__ == "__main__":
     # Al final de if __name__ == "__main__":
     print("\n--- FASE 4: Construcción del DPDA Ponderado ---")
     builder = DPDABuilder()
-    dpda_raw = builder.build(ir)
+    dpda_raw = builder.build(ir_avanzado)
     print("Antes de minimizar:", dpda_raw.summary())
 
     errores_det = verify_determinism(dpda_raw)
@@ -175,7 +212,7 @@ if __name__ == "__main__":
     }
     """
 
-    for nombre, payload in [("Payload Válido", PAYLOAD_OK), ("Payload Inválido", PAYLOAD_INVALIDO)]:
+    for nombre, payload in [("Payload Válido", PAYLOAD_AVANZADO_OK), ("Payload Inválido", PAYLOAD_AVANZADO_FAIL)]:
         toks = [
             {**t, "token": t["token"].upper()}
             for t in tokenize_json(payload)

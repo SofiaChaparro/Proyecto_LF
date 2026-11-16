@@ -1,1 +1,17 @@
 SPECIAL_EXAMPLES.md
+Descripcion_Proyecto.md
+
+# Entornos virtuales de Python
+.venv/
+venv/
+env/
+
+# Caché de Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Archivos de sistema/editor (opcional pero recomendado)
+.DS_Store
+.vscode/
+.idea/

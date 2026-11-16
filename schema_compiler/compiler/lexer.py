@@ -2,23 +2,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from .afd import AFD
+from compiler.afd import AFD
 
 EOF_CHAR = "\x04"
+JSON_DELIMITERS = {" ", "\t", "\n", "\r", "{", "}", "[", "]", ":", ",", EOF_CHAR}
+LITERAL_TOKENS = {"NUMBER", "TRUE", "FALSE", "NULL"}
 
-AFD_DEF_DIR = Path(__file__).resolve().parent.parent.parent / "UTILS/lexer/AFD_Def"
-
-ORDEN_TABLAS = ["WS", "TRUE", "FALSE", "NULL", "NUMBER", "STRING", "EOF"]
-PUNCT = {
-    "{": "LBRACE",
-    "}": "RBRACE",
-    "[": "LBRACKET",
-    "]": "RBRACKET",
-    ",": "COMMA",
-    ":": "COLON",
-}
-
-# Cache en memoria para no reconstruir el AFD unión en cada compilación
+JSON_UNION_AFD_PATH = Path(__file__).resolve().parent / "UTILS/lexer/AFD_Def/JSON_UNION_lexer.json"
 _CACHED_UNION_AFD: Optional[AFD] = None
 
 
@@ -39,50 +29,56 @@ class Token:
         }
 
 
-def _token_literal(ch: str, nombre: str) -> AFD:
-    """AFD mínimo: q0 --ch--> q1*, emite 'nombre'."""
-    return AFD(
-        Q={"q0", "q1"},
-        sigma={ch},
-        delta={("q0", ch): "q1"},
-        q0="q0",
-        F={"q1"},
-        finales_a_token={"q1": nombre},
-    )
+@dataclass(frozen=True)
+class LexicalError:
+    lexema: str
+    fila: int
+    col: int
+    longitud: int
+    mensaje: str
+
+    def to_dict(self) -> dict:
+        return {
+            "lexema": self.lexema,
+            "fila": self.fila,
+            "col": self.col,
+            "longitud": self.longitud,
+            "mensaje": self.mensaje,
+        }
 
 
-def _cargar_afds_tablas(afd_dir: Path = AFD_DEF_DIR) -> list[AFD]:
-    faltan = [n for n in ORDEN_TABLAS if not (afd_dir / f"{n}_lexer.json").is_file()]
-    if faltan:
-        raise FileNotFoundError(f"Faltan AFDs en {afd_dir}: {faltan}")
-    return [AFD.cargar_json(afd_dir / f"{n}_lexer.json") for n in ORDEN_TABLAS]
-
-
-def obtener_union_afd(afd_dir: Path = AFD_DEF_DIR) -> AFD:
-    """Construye (y cachea) el AFD unión para tokenizar JSON."""
+def obtener_union_afd(afd_path: Path = JSON_UNION_AFD_PATH) -> AFD:
     global _CACHED_UNION_AFD
     if _CACHED_UNION_AFD is None:
-        afds = _cargar_afds_tablas(afd_dir)
-        puncts = [_token_literal(ch, n) for ch, n in PUNCT.items()]
-        todos = afds + puncts
-        nombres = ORDEN_TABLAS + list(PUNCT.values())
-        _CACHED_UNION_AFD = AFD.union(*todos, nombres=nombres)
+        _CACHED_UNION_AFD = AFD.cargar_json(afd_path)
     return _CACHED_UNION_AFD
 
 
-def tokenizar(afd: AFD, entrada: str) -> list[Token]:
-    """Maximal munch: consume todo lo posible, retrocede al último F alcanzado."""
+def _avanzar_coordenadas(lexema: str, fila: int, col: int) -> tuple[int, int]:
+    saltos = lexema.count("\n")
+    if saltos > 0:
+        return fila + saltos, len(lexema) - lexema.rfind("\n")
+    return fila, col + len(lexema)
+
+
+def tokenizar_con_recuperacion(afd: AFD, entrada: str) -> tuple[list[Token], list[LexicalError]]:
+    """
+    Analiza toda la entrada con Maximal Munch y recuperación de errores léxicos
+    sincronizando en delimitadores JSON.
+    """
     tokens: list[Token] = []
+    errores: list[LexicalError] = []
     pos = 0
     fila = 1
     col = 1
+    n = len(entrada)
 
-    while pos < len(entrada):
+    while pos < n:
         estado = afd.q0
         ultimo_accept, ultimo_tipo = None, None
         i = pos
 
-        while i < len(entrada):
+        while i < n:
             c = entrada[i]
             if (estado, c) not in afd.delta:
                 break
@@ -95,35 +91,95 @@ def tokenizar(afd: AFD, entrada: str) -> list[Token]:
             if estado == "q_e":
                 break
 
-        if ultimo_accept is None:
-            raise SyntaxError(
-                f"Error léxico en {fila}:{col}: carácter inesperado {entrada[pos]!r}"
+        # Verificar que un literal (ej. '0' en '03') no quede pegado a caracteres inválidos
+        frontera_invalida = (
+            ultimo_accept is not None
+            and ultimo_tipo in LITERAL_TOKENS
+            and ultimo_accept < n
+            and entrada[ultimo_accept] not in JSON_DELIMITERS
+        )
+
+        if ultimo_accept is None or frontera_invalida:
+            # Modo pánico: consumir el fragmento inválido completo hasta el siguiente delimitador
+            err_end = pos + 1
+            if entrada[pos] == '"':
+                # Cadena sin cerrar: detenerse en salto de línea o EOF para no tragar todo el archivo
+                while err_end < n and entrada[err_end] not in ("\n", "\r", EOF_CHAR):
+                    err_end += 1
+            else:
+                while err_end < n and entrada[err_end] not in JSON_DELIMITERS:
+                    err_end += 1
+
+            bad_lex = entrada[pos:err_end]
+            errores.append(
+                LexicalError(
+                    lexema=bad_lex,
+                    fila=fila,
+                    col=col,
+                    longitud=len(bad_lex),
+                    mensaje=f"Fragmento léxico inválido {bad_lex!r}",
+                )
             )
+            fila, col = _avanzar_coordenadas(bad_lex, fila, col)
+            pos = err_end
+            continue
 
         lexema = entrada[pos:ultimo_accept]
         tokens.append(Token(ultimo_tipo, lexema, fila=fila, col=col, pos=pos))
-
-        # Actualizar fila y columna avanzando sobre el lexema consumido
-        saltos = lexema.count("\n")
-        if saltos > 0:
-            fila += saltos
-            col = len(lexema) - lexema.rfind("\n")
-        else:
-            col += len(lexema)
-
+        fila, col = _avanzar_coordenadas(lexema, fila, col)
         pos = ultimo_accept
 
-    return tokens
+    return tokens, errores
 
 
-def tokenize_json(source: str, afd_dir: Path = AFD_DEF_DIR) -> list[dict]:
+def comprimir_preview_tokens(tokens: list[Token], limite: int = 20) -> list[dict]:
     """
-    Punto de entrada para el compilador.
-    Añade EOF_CHAR si falta y devuelve los tokens en formato diccionario.
+    Colapsa tokens consecutivos de relleno (WS, EOF) y limita la salida a 'limite'
+    elementos para reducir el payload HTTP hacia el frontend.
     """
+    comprimidos: list[dict] = []
+    i = 0
+    while i < len(tokens) and len(comprimidos) < limite:
+        tok = tokens[i]
+        if tok.tipo in ("WS", "EOF"):
+            count = 1
+            while i + count < len(tokens) and tokens[i + count].tipo == tok.tipo:
+                count += 1
+            comprimidos.append({
+                "token": tok.tipo,
+                "lexema": f"({count}x {tok.tipo})" if count > 1 else repr(tok.lexema),
+                "fila": tok.fila,
+                "col": tok.col,
+                "repeticiones": count,
+            })
+            i += count
+        else:
+            item = tok.to_dict()
+            item["repeticiones"] = 1
+            comprimidos.append(item)
+            i += 1
+    return comprimidos
+
+
+def analyze_lexical_phase(source: str, preview_limit: int = 20) -> dict:
+    """Ejecuta la Fase 1 completa y devuelve el resumen listo para FastAPI y Fase 2."""
     if not source.endswith(EOF_CHAR):
         source = source + EOF_CHAR
 
-    afd = obtener_union_afd(afd_dir)
-    tokens = tokenizar(afd, source)
-    return [t.to_dict() for t in tokens]
+    afd = obtener_union_afd()
+    tokens, errores = tokenizar_con_recuperacion(afd, source)
+
+    # Tokens útiles que pasarán a la Fase 2 (sin WS ni EOF)
+    parser_tokens = [
+        t.to_dict() for t in tokens if t.tipo not in ("WS", "EOF")
+    ]
+
+    return {
+        "valid": len(errores) == 0,
+        "total_tokens": len(tokens),
+        "significant_tokens": len(parser_tokens),
+        "error_count": len(errores),
+        "errors": [e.to_dict() for e in errores],
+        "preview_tokens": comprimir_preview_tokens(tokens, limite=preview_limit),
+        "_parser_tokens": parser_tokens,  # Uso interno del backend para Fase 2 (no se envía al frontend)
+    }
