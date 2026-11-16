@@ -2,6 +2,7 @@ from compiler.lexer import tokenize_json
 from compiler.parser_ll1 import read_glc, compute_sets, build_parsing_table, parse_ll1
 from compiler.ast_builder import cst_to_ast
 from compiler.semantic import SymbolTable, compile_schema_ast, detect_unproductive_cycles, SemanticError
+from compiler.dpda_builder import DPDABuilder, verify_determinism, minimize_dpda, simulate_dpda
 
 JSON_GRAMMAR = """
 J -> V
@@ -136,3 +137,49 @@ if __name__ == "__main__":
             print("FALLO: Debió lanzar SemanticError")
         except SemanticError as e:
             print("Capturado correctamente ->", e)
+
+    # Al final de if __name__ == "__main__":
+    print("\n--- FASE 4: Construcción del DPDA Ponderado ---")
+    builder = DPDABuilder()
+    dpda_raw = builder.build(ir)
+    print("Antes de minimizar:", dpda_raw.summary())
+
+    errores_det = verify_determinism(dpda_raw)
+    assert not errores_det, f"Errores de determinismo: {errores_det}"
+    print("Verificación de determinismo δ: OK")
+
+    dpda_min = minimize_dpda(dpda_raw)
+    print("Después de minimizar:", dpda_min.summary())
+
+    PAYLOAD_OK = """
+    {
+      "id": "PRD-2026",
+      "precio": 49.99,
+      "etiquetas": ["electronica", "oferta"],
+      "categoria": {
+        "nombre": "Tecnologia",
+        "subcategorias": [
+          { "nombre": "Computadores", "subcategorias": [] }
+        ]
+      }
+    }
+    """
+
+    PAYLOAD_INVALIDO = """
+    {
+      "id": "MAL-12",
+      "precio": 0.0,
+      "categoria": {
+        "subcategorias": []
+      }
+    }
+    """
+
+    for nombre, payload in [("Payload Válido", PAYLOAD_OK), ("Payload Inválido", PAYLOAD_INVALIDO)]:
+        toks = [
+            {**t, "token": t["token"].upper()}
+            for t in tokenize_json(payload)
+            if t["token"].upper() not in ("WS", "EOF")
+        ]
+        aceptado, peso, msg = simulate_dpda(dpda_min, toks)
+        print(f"{nombre}: aceptado={aceptado}, peso_tropical={peso} -> {msg}")
