@@ -44,6 +44,19 @@ A -> LBRACKET E RBRACKET
 E -> U | ε
 U -> V U_opt
 U_opt -> COMMA U | ε
+grammar_JSON = {
+    'J': [['V']],
+    'V': [['O'], ['A'], ['STRING'], ['NUMBER'], ['TRUE'], ['FALSE'], ['NULL']],
+    'O': [['LBRACE', 'M', 'RBRACE']],
+    'M': [['I'], ['ε']],
+    'I': [['P', 'I_opt']],
+    'I_opt': [['COMMA', 'I'], ['ε']],
+    'P': [['STRING', 'COLON', 'V']],
+    'A': [['LBRACKET', 'E', 'RBRACKET']],
+    'E': [['U'], ['ε']],
+    'U': [['V', 'U_opt']],
+    'U_opt': [['COMMA', 'U'], ['ε']]
+}
 
 Doc -> Element
 Element -> LT NAME AttrList ElementTail

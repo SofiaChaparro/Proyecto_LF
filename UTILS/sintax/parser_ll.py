@@ -1,5 +1,15 @@
-# %%
 import re
+
+GRAMMAR_JSON = """
+A -> a
+U -> a o b | T i
+T -> a           |     b
+Z -> a                b
+L -> ε | a
+J -> V
+O -> LBRACE M RBRACE
+I_opt -> COMMA I | ε
+"""
 
 def read_glc(input_glc: str) -> dict[str, list]:
     pattern = re.compile(r'^\s*([a-zA-Z_]\w*)\s*->\s*([^\s|]+(?:\s+[^\s|]+)*)(?:\s*\|\s*[^\s|]+(?:\s+[^\s|]+)*)*\s*$')
@@ -372,56 +382,51 @@ def generate_table_markdown(grammar: dict, table: dict) -> str:
     return md
 
 class Nodo:
-    """Clase auxiliar para construir el árbol de parseo."""
-    def __init__(self, simbolo, padre=None):
+    def __init__(self, simbolo, padre=None, token_data=None):
         self.simbolo = simbolo
         self.padre = padre
         self.hijos = []
+        self.token_data = token_data  # {"token": ..., "lexema": ..., "fila": ..., "col": ...}
 
     def __repr__(self):
+        if self.token_data:
+            return f"Nodo({self.simbolo}: {self.token_data['lexema']})"
         return f"Nodo({self.simbolo})"
 
-def parse_ll1(tokens: list, tabla: dict, start_symbol: str, no_terminales: set):
-    """
-    Ejecuta el análisis sintáctico LL(1) basado en una tabla.
-    Retorna: (booleano_exito, traza, nodo_raiz)
-    """
-    # 1. Inicialización
+def parse_ll1(tokens: list[dict], tabla: dict, start_symbol: str, no_terminales: set):
     pila = ['$', start_symbol]
-    entrada = tokens + ['$']
+    # Añadimos el marcador EOF manteniendo el formato de diccionario
+    entrada = tokens + [{'token': '$', 'lexema': '$', 'fila': -1, 'col': -1}]
     puntero = 0
-
     traza = []
 
-    # Pila paralela para el árbol (mismo tamaño que la pila de símbolos)
     raiz = Nodo(start_symbol)
-    pila_nodos = [None, raiz] # El $ no tiene nodo asociado
-
+    pila_nodos = [None, raiz]
     exito = False
 
-    # 2. Bucle principal
     while len(pila) > 0:
         X = pila[-1]
-        a = entrada[puntero]
+        token_actual = entrada[puntero]
+        a = token_actual['token']  # Tipo de token para consultar la tabla LL(1)
 
-        # Capturamos el estado actual ANTES de modificar la pila
         pila_str = " ".join(pila)
-        entrada_str = " ".join(entrada[puntero:])
+        entrada_str = " ".join(t['token'] for t in entrada[puntero:])
 
-        # CASO 1: Coincidencia de Terminales
         if X not in no_terminales:
             if X == a:
-                accion = f"Match {a}"
+                accion = f"Match {a} ({token_actual['lexema']})"
                 traza.append((pila_str, entrada_str, accion))
                 pila.pop()
-                pila_nodos.pop() # Descartamos la hoja del terminal
+                nodo_hoja = pila_nodos.pop()
+                if nodo_hoja is not None:
+                    nodo_hoja.token_data = token_actual  # Adjuntamos lexema, fila y col al árbol
                 puntero += 1
 
-                if X == '$': # Llegamos al final con éxito
+                if X == '$':
                     exito = True
                     break
             else:
-                accion = f"Error: se esperaba {X}, se encontró {a}"
+                accion = f"Error línea {token_actual['fila']}: se esperaba {X}, se encontró {a}"
                 traza.append((pila_str, entrada_str, accion))
                 break
 
@@ -470,109 +475,3 @@ def generate_trace_markdown(traza: list) -> str:
         md += f"| `{pila}` | `{entrada}` | `{accion}` |\n"
 
     return md
-
-# %%
-grammar_ok = {
-    'J': [['V']],
-    'V': [['O'], ['A'], ['STRING'], ['NUMBER'], ['TRUE'], ['FALSE'], ['NULL']],
-    'O': [['LBRACE', 'M', 'RBRACE']],
-    'M': [['I'], ['ε']],
-    'I': [['P', 'I_opt']],
-    'I_opt': [['COMMA', 'I'], ['ε']],
-    'P': [['STRING', 'COLON', 'V']],
-    'A': [['LBRACKET', 'E', 'RBRACKET']],
-    'E': [['U'], ['ε']],
-    'U': [['V', 'U_opt']],
-    'U_opt': [['COMMA', 'U'], ['ε']]
-}
-
-grammar_bad = {
-    'A': [['a']],
-    'I_opt': [['COMMA', 'I'], ['ε']],
-    'J': [['V']],
-    'L': [['ε'], ['a']],
-    'O': [['LBRACE', 'M', 'RBRACE']],
-    'T': [['a'], ['b']],
-    'U': [['a', 'o', 'b'], ['T', 'i']], # Directa: no. Factorizacion: no.
-    'Z': [['a', 'b']],
-    'Indirect1': [['Indirect2', 'x']],
-    'Indirect2': [['Indirect1', 'y']],
-    'NeedsFactoring': [['a', 'b', 'c'], ['a', 'b', 'd'], ['e']], # Factorizacion: 'a b'
-    'DirectRec': [['DirectRec', 'z'], ['w']] # Directa: si
-}
-
-
-print("--- ANALIZANDO GRAMÁTICA JSON (OK) ---")
-lr = detect_left_recursion(grammar_ok)
-lf = detect_left_factoring(grammar_ok)
-print(f"Recursividad: {lr if lr else 'Ninguna detectada.'}")
-print(f"Factorización: {lf if lf else 'Ninguna necesaria.'}")
-
-print("\n--- ANALIZANDO GRAMÁTICA CON ERRORES ---")
-lr_bad = detect_left_recursion(grammar_bad)
-lf_bad = detect_left_factoring(grammar_bad)
-
-print("\n[!] Problemas de Recursividad:")
-for p in lr_bad:
-    print(f"  - {p[1]}")
-
-print("\n[!] Problemas de Factorización (Prefijos comunes):")
-for p in lf_bad:
-    print(f"  - No Terminal '{p[0]}' comparte el prefijo '{p[1]}' en las reglas:")
-    print(f"      -> {p[2]}")
-    print(f"      -> {p[3]}")
-
-
-# %%
-# --- PRUEBAS ---
-
-grammar_text = """
-A -> a
-U -> a o b | T i
-T -> a           |     b
-Z -> a                b
-L -> ε | a
-J -> V
-O -> LBRACE M RBRACE
-I_opt -> COMMA I | ε
-"""
-
-try:
-    glc = read_glc(grammar_text)
-    import pprint
-    pprint.pprint(glc)
-except ValueError as e:
-    print(e)
-
-# %%  PRUEBA FIRST AND FOLLOW
-nullable_res, first_res, follow_res = compute_sets(grammar_ok, 'J')
-generate_markdown_table(grammar_ok, nullable_res, first_res, follow_res)
-
-# %% PRUEBAS TABLA
-
-tabla_ll1, conflictos = build_parsing_table(grammar_ok, first_res, follow_res)
-
-# 2. Verificar si es LL(1)
-print("=== VALIDACIÓN LL(1) ===")
-if not conflictos:
-    print("✅ La gramática es LL(1). No se encontraron conflictos.\n")
-else:
-    print("❌ La gramática NO es LL(1). Se encontraron los siguientes conflictos:\n")
-    for c in conflictos:
-        print(f"  - En [{c[0]}, {c[1]}]: Conflicto entre '{c[2]}' y '{c[3]}'")
-    print()
-
-generate_table_markdown(grammar_ok, tabla_ll1)
-# %% Pruebas Sistema
-
-no_terminales = set(grammar_ok.keys())
-
-tokens_prueba = ['LBRACE', 'STRING', 'COLON', 'STRING', 'RBRACE']
-
-# Ejecutar el parser
-exito, traza, arbol_raiz = parse_ll1(tokens_prueba, tabla_ll1, 'J', no_terminales)
-
-# Mostrar resultados
-print(f"¿Parsing exitoso?: {exito}\n")
-print("=== TRAZA DE EJECUCIÓN ===\n")
-print(generate_trace_markdown(traza))

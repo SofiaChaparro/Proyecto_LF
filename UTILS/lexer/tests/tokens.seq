@@ -1,0 +1,38 @@
+# Tokens individuales
+"true"                  | TRUE
+"false"                 | FALSE
+"null"                  | NULL
+"123"                   | NUMBER
+"-1.5e-10"              | NUMBER
+"\"hola\""              | STRING
+
+# Secuencias sin WS (maximal munch debe cortar)
+"truetruetrue"          | TRUE, TRUE, TRUE
+"true3null"             | TRUE, NUMBER, NULL
+"123-456"               | NUMBER, NUMBER
+
+# WS: escapes y marcadores son equivalentes
+" "                     | WS
+"\t"                    | WS
+"<TAB>"                 | WS
+"<NEWLINE>"             | WS
+"<SPACE><TAB><RETURN>"  | WS
+
+# Con WS entre tokens
+"true false"            | TRUE, WS, FALSE
+"true<TAB>false"        | TRUE, WS, FALSE
+"true<NEWLINE>false"    | TRUE, WS, FALSE
+
+# Puntuación
+"{}"                    | LBRACE, RBRACE
+"[]"                    | LBRACKET, RBRACKET
+","                     | COMMA
+":"                     | COLON
+
+# Con EOF
+"true<EOF>"             | TRUE, EOF
+"{}<EOF>"               | LBRACE, RBRACE, EOF
+
+# Errores
+"abc"                   | ERROR
+"@"                     | ERROR

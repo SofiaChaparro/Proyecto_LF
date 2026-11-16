@@ -1,0 +1,6 @@
+{
+  "nombre": "ejemplo",
+  "activo": true,
+  "valores": [1, -2.5, 3e-4, null, false],
+  "texto": "hola  mundo"
+}

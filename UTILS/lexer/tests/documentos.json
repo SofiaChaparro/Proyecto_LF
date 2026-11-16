@@ -1,0 +1,43 @@
+[
+  {
+    "descripcion": "objeto vacío con EOF",
+    "entrada": "{}<EOF>",
+    "tokens": ["LBRACE", "RBRACE", "EOF"],
+    "acepta": true
+  },
+  {
+    "descripcion": "array vacío con EOF",
+    "entrada": "[]<EOF>",
+    "tokens": ["LBRACKET", "RBRACKET", "EOF"],
+    "acepta": true
+  },
+  {
+    "descripcion": "objeto con un par",
+    "entrada": "{\"a\":1}<EOF>",
+    "tokens": ["LBRACE", "STRING", "COLON", "NUMBER", "RBRACE", "EOF"],
+    "acepta": true
+  },
+  {
+    "descripcion": "tab como WS entre tokens",
+    "entrada": "true<TAB>false<EOF>",
+    "tokens": ["TRUE", "WS", "FALSE", "EOF"],
+    "acepta": true
+  },
+  {
+    "descripcion": "newline como WS",
+    "entrada": "<NEWLINE>null<EOF>",
+    "tokens": ["WS", "NULL", "EOF"],
+    "acepta": true
+  },
+  {
+    "descripcion": "secuencia válida pero gramática inválida ({} extra)",
+    "entrada": "{}{}<EOF>",
+    "tokens": ["LBRACE", "RBRACE", "LBRACE", "RBRACE", "EOF"],
+    "acepta": true
+  },
+  {
+    "descripcion": "carácter inválido: no tokeniza",
+    "entrada": "{@}<EOF>",
+    "acepta": false
+  }
+]
