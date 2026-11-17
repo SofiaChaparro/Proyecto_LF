@@ -8,7 +8,7 @@ EOF_CHAR = "\x04"
 JSON_DELIMITERS = {" ", "\t", "\n", "\r", "{", "}", "[", "]", ":", ",", EOF_CHAR}
 LITERAL_TOKENS = {"NUMBER", "TRUE", "FALSE", "NULL"}
 
-JSON_UNION_AFD_PATH = Path(__file__).resolve().parent / "UTILS/lexer/AFD_Def/JSON_UNION_lexer.json"
+JSON_UNION_AFD_PATH = Path(__file__).resolve().parent.parent / "config/json_lexer.json"
 _CACHED_UNION_AFD: Optional[AFD] = None
 
 
