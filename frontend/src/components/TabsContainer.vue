@@ -69,6 +69,17 @@ function selectTab(tab) {
 }
 
 function handleAnalysisComplete() {
+  const semantic = state.analysisData?.semantic
+
+  if (semantic && semantic.valid === false) {
+    const semanticTab = tabs.value.find((tab) => tab.id === TAB_IDS.SEMANTIC)
+
+    if (semanticTab?.enabled) {
+      activeTabId.value = TAB_IDS.SEMANTIC
+      return
+    }
+  }
+
   const syntactic = state.analysisData?.syntactic
 
   if (syntactic && syntactic.valid === false) {

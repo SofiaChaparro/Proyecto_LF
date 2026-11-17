@@ -43,6 +43,11 @@ const statusMessage = computed(() => {
 
     const lexical = state.analysisData.lexical
     const syntactic = state.analysisData.syntactic
+    const semantic = state.analysisData.semantic
+
+    if (semantic?.valid) {
+      return `Análisis léxico, sintáctico y semántico completados: ${lexical?.total_tokens ?? 0} tokens, ${syntactic?.trace_steps ?? 0} pasos de derivación y ${semantic.symbol_table?.length ?? 0} símbolos indexados.`
+    }
 
     if (syntactic?.valid) {
       return `Análisis léxico y sintáctico completados: ${lexical?.total_tokens ?? 0} tokens y ${syntactic.trace_steps} pasos de derivación.`
@@ -91,6 +96,7 @@ function normalizeUnlockedTabs(tabs, success = false) {
 
   if (success) {
     unlocked.add(TAB_BACKEND_KEYS[TAB_IDS.SEMANTIC])
+    unlocked.add(TAB_BACKEND_KEYS[TAB_IDS.PAYLOAD])
   }
 
   return Array.from(unlocked)

@@ -45,6 +45,13 @@ class SyntacticResult(BaseModel):
     cst: Optional[dict[str, Any]] = None
     ast: Optional[dict[str, Any]] = None
 
+class SemanticResult(BaseModel):
+    valid: bool
+    meta_schema: Optional[dict[str, Any]] = None
+    symbol_table: list[dict[str, Any]] = Field(default_factory=list)
+    references_and_cycles: Optional[dict[str, Any]] = None
+    tier_classification: Optional[dict[str, Any]] = None
+    register_map: list[dict[str, Any]] = Field(default_factory=list)
 
 class AnalyzeResponse(BaseModel):
     success: bool
@@ -52,5 +59,5 @@ class AnalyzeResponse(BaseModel):
     error: Optional[PhaseError] = None
     lexical: Optional[LexicalResult] = None
     syntactic: Optional[SyntacticResult] = None
-    semantic: Optional[dict[str, Any]] = None
+    semantic: Optional[SemanticResult] = None
     automaton: Optional[dict[str, Any]] = None

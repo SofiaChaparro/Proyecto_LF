@@ -21,7 +21,8 @@
           Validación de payload contra el esquema
         </p>
         <p class="placeholder-area__hint">
-          Aquí se mostrará el resultado de la validación cuando el backend incluya esta fase.
+          El esquema ya fue validado por las fases léxica, sintáctica y semántica. La comparación
+          del payload se habilitará en una próxima iteración.
         </p>
       </div>
       <span class="soon-badge">Próximamente</span>

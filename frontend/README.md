@@ -83,8 +83,8 @@ frontend/
 - El botón `Convertir a XSD` permanece deshabilitado.
 - `Análisis Léxico` consume `lexical` del backend: tokens, errores, conteos y resaltado por posición.
 - `Análisis Sintáctico` consume `syntactic` del backend: resumen LL(1), diagnóstico de errores, explorador CST/AST y traza del analizador predictivo.
-- `Análisis Semántico` se desbloquea cuando el análisis es exitoso, pero su contenido queda pendiente para una próxima iteración.
-- `Valida payload contra el esquema` permanece bloqueada hasta que el backend la incluya en `unlocked_tabs`.
+- `Análisis Semántico` consume `semantic` del backend: validación de meta-esquema, clasificación Tier A/B/C, registros y máscaras, tabla de símbolos y resolución de `$ref` con ciclos.
+- `Valida payload contra el esquema` se desbloquea cuando el análisis es exitoso; la comparación del payload queda pendiente para una próxima iteración.
 
 ## Producción
 

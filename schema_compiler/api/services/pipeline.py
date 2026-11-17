@@ -2,11 +2,13 @@ from api.models import (
     AnalyzeRequest,
     AnalyzeResponse,
     LexicalResult,
+    SemanticResult,
     PhaseError,
     SyntacticResult,
 )
 from compiler.lexer import analyze_lexical_phase
 from compiler.syntatic_report import analyze_syntactic_phase
+from compiler.semantic_report import analyze_semantic_phase
 
 def run_compilation_pipeline(req: AnalyzeRequest) -> AnalyzeResponse:
     if req.mode == "xsd":
@@ -40,7 +42,7 @@ def run_compilation_pipeline(req: AnalyzeRequest) -> AnalyzeResponse:
 
     # --- FASE 2: ANÁLISIS SINTÁCTICO LL(1) ---
     raw_syn = analyze_syntactic_phase(parser_tokens)
-    _ast_root = raw_syn.pop("_ast_root", None)
+    ast_root = raw_syn.pop("_ast_root", None)
     syn_err = raw_syn.pop("error", None)
     syntactic_result = SyntacticResult(**raw_syn)
 
@@ -58,10 +60,30 @@ def run_compilation_pipeline(req: AnalyzeRequest) -> AnalyzeResponse:
             syntactic=syntactic_result,
         )
 
-    # Fases 1 y 2 exitosas: habilitamos 'semantico' para la siguiente iteración
+    raw_sem = analyze_semantic_phase(ast_root)  # recuerda renombrar _ast_root -> ast_root arriba
+    _root_ir = raw_sem.pop("_root_ir", None)
+    sem_err = raw_sem.pop("error", None)
+    semantic_result = SemanticResult(**raw_sem)
+
+    if not semantic_result.valid:
+        return AnalyzeResponse(
+            success=False,
+            unlocked_tabs=["esquema", "lexico", "sintactico", "semantico"],
+            error=PhaseError(
+                phase="semantic",
+                message=sem_err["message"] if sem_err else "Error semántico en el esquema.",
+                fila=sem_err["fila"] if sem_err and sem_err["fila"] > 0 else None,
+                col=sem_err["col"] if sem_err and sem_err["col"] > 0 else None,
+            ),
+            lexical=lexical_result,
+            syntactic=syntactic_result,
+            semantic=semantic_result,
+        )
+
     return AnalyzeResponse(
         success=True,
-        unlocked_tabs=["esquema", "lexico", "sintactico", "semantico"],
+        unlocked_tabs=["esquema", "lexico", "sintactico", "semantico", "payload"],
         lexical=lexical_result,
         syntactic=syntactic_result,
+        semantic=semantic_result,
     )
