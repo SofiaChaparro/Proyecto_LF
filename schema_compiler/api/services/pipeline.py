@@ -1,14 +1,39 @@
+from functools import lru_cache
+
 from api.models import (
     AnalyzeRequest,
     AnalyzeResponse,
+    AutomatonResult,
     LexicalResult,
-    SemanticResult,
+    PayloadValidateRequest,
+    PayloadValidateResponse,
     PhaseError,
+    SemanticResult,
     SyntacticResult,
 )
+from compiler.automaton_report import build_automaton_phase, evaluate_payload_with_dpda
+from compiler.dpda_builder import WeightedDPDA
 from compiler.lexer import analyze_lexical_phase
-from compiler.syntatic_report import analyze_syntactic_phase
 from compiler.semantic_report import analyze_semantic_phase
+from compiler.syntatic_report import analyze_syntactic_phase
+
+
+@lru_cache(maxsize=32)
+def _compile_cached_dpda(schema_text: str) -> WeightedDPDA:
+    """Compila y cachea el DPDA por texto de esquema para validaciones instantáneas."""
+    lex = analyze_lexical_phase(schema_text)
+    if not lex["valid"]:
+        raise ValueError("El esquema contiene errores léxicos.")
+    syn = analyze_syntactic_phase(lex["_parser_tokens"])
+    if not syn["valid"]:
+        raise ValueError("El esquema contiene errores sintácticos.")
+    sem = analyze_semantic_phase(syn["_ast_root"])
+    if not sem["valid"]:
+        raise ValueError("El esquema contiene errores semánticos.")
+
+    dpda_min, _ = build_automaton_phase(sem["_root_ir"])
+    return dpda_min
+
 
 def run_compilation_pipeline(req: AnalyzeRequest) -> AnalyzeResponse:
     if req.mode == "xsd":
@@ -60,8 +85,9 @@ def run_compilation_pipeline(req: AnalyzeRequest) -> AnalyzeResponse:
             syntactic=syntactic_result,
         )
 
-    raw_sem = analyze_semantic_phase(ast_root)  # recuerda renombrar _ast_root -> ast_root arriba
-    _root_ir = raw_sem.pop("_root_ir", None)
+    # --- FASE 3: ANÁLISIS SEMÁNTICO ---
+    raw_sem = analyze_semantic_phase(ast_root)
+    root_ir = raw_sem.pop("_root_ir", None)
     sem_err = raw_sem.pop("error", None)
     semantic_result = SemanticResult(**raw_sem)
 
@@ -80,10 +106,30 @@ def run_compilation_pipeline(req: AnalyzeRequest) -> AnalyzeResponse:
             semantic=semantic_result,
         )
 
+    # --- FASE 4: CONSTRUCCIÓN DEL DPDA PONDERADO ---
+    _, raw_dpda = build_automaton_phase(root_ir)
+    automaton_result = AutomatonResult(**raw_dpda)
+
     return AnalyzeResponse(
         success=True,
         unlocked_tabs=["esquema", "lexico", "sintactico", "semantico", "payload"],
         lexical=lexical_result,
         syntactic=syntactic_result,
         semantic=semantic_result,
+        automaton=automaton_result,
     )
+
+
+def validate_payload_pipeline(req: PayloadValidateRequest) -> PayloadValidateResponse:
+    try:
+        dpda_min = _compile_cached_dpda(req.schema_text)
+    except ValueError as exc:
+        return PayloadValidateResponse(
+            accepted=False,
+            tropical_weight=1,
+            stage="schema",
+            message=str(exc),
+        )
+
+    res = evaluate_payload_with_dpda(dpda_min, req.payload_text)
+    return PayloadValidateResponse(**res)

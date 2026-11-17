@@ -53,6 +53,31 @@ class SemanticResult(BaseModel):
     tier_classification: Optional[dict[str, Any]] = None
     register_map: list[dict[str, Any]] = Field(default_factory=list)
 
+class AutomatonResult(BaseModel):
+    valid: bool
+    deterministic: bool
+    initial_state: int
+    accept_state: int
+    metrics: dict[str, int]
+    compiled_dfas: list[dict[str, Any]] = Field(default_factory=list)
+    graph: dict[str, list[dict[str, Any]]]
+    dot: str
+
+class PayloadValidateRequest(BaseModel):
+    mode: Literal["json", "xsd"] = "json"
+    schema_text: str = Field(..., min_length=1)
+    payload_text: str = Field(..., min_length=1)
+
+
+class PayloadValidateResponse(BaseModel):
+    accepted: bool
+    tropical_weight: int
+    stage: Literal["schema", "lexical", "dpda"]
+    message: str
+    fila: Optional[int] = None
+    col: Optional[int] = None
+    tokens_evaluated: int = 0
+
 class AnalyzeResponse(BaseModel):
     success: bool
     unlocked_tabs: list[str] = Field(default_factory=lambda: ["esquema"])
@@ -60,4 +85,4 @@ class AnalyzeResponse(BaseModel):
     lexical: Optional[LexicalResult] = None
     syntactic: Optional[SyntacticResult] = None
     semantic: Optional[SemanticResult] = None
-    automaton: Optional[dict[str, Any]] = None
+    automaton: Optional[AutomatonResult] = None
