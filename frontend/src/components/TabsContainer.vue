@@ -69,6 +69,17 @@ function selectTab(tab) {
 }
 
 function handleAnalysisComplete() {
+  const syntactic = state.analysisData?.syntactic
+
+  if (syntactic && syntactic.valid === false) {
+    const syntaxTab = tabs.value.find((tab) => tab.id === TAB_IDS.SYNTAX)
+
+    if (syntaxTab?.enabled) {
+      activeTabId.value = TAB_IDS.SYNTAX
+      return
+    }
+  }
+
   const lexicalTab = tabs.value.find((tab) => tab.id === TAB_IDS.LEXICAL)
 
   if (lexicalTab?.enabled) {

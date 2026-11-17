@@ -82,7 +82,8 @@ frontend/
 - `Esquema` permite editar el contenido y seleccionar el modo `JSON` o `XSD`.
 - El botón `Convertir a XSD` permanece deshabilitado.
 - `Análisis Léxico` consume `lexical` del backend: tokens, errores, conteos y resaltado por posición.
-- `Análisis Sintáctico` y `Análisis Semántico` se desbloquean según `unlocked_tabs`, pero su contenido queda pendiente para una próxima iteración.
+- `Análisis Sintáctico` consume `syntactic` del backend: resumen LL(1), diagnóstico de errores, explorador CST/AST y traza del analizador predictivo.
+- `Análisis Semántico` se desbloquea cuando el análisis es exitoso, pero su contenido queda pendiente para una próxima iteración.
 - `Valida payload contra el esquema` permanece bloqueada hasta que el backend la incluya en `unlocked_tabs`.
 
 ## Producción

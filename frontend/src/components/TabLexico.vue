@@ -15,7 +15,7 @@ const highlightedLines = computed(() =>
 const totalTokens = computed(() => lexical.value?.total_tokens ?? 0)
 const significantTokens = computed(() => lexical.value?.significant_tokens ?? 0)
 const errorCount = computed(() => lexical.value?.error_count ?? errors.value.length)
-const isSuccess = computed(() => Boolean(state.analysisData?.success))
+const isSuccess = computed(() => Boolean(lexical.value?.valid))
 const hasAnalysis = computed(() => Boolean(lexical.value))
 
 const errorPositions = computed(
@@ -45,8 +45,10 @@ const resultTitle = computed(() =>
 )
 
 const resultMessage = computed(() => {
-  if (state.analysisData?.error?.message) {
-    return state.analysisData.error.message
+  const phaseError = state.analysisData?.error
+
+  if (phaseError?.phase === 'lexical') {
+    return phaseError.message
   }
 
   if (isSuccess.value) {

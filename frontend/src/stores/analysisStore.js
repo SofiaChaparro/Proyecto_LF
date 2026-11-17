@@ -1,6 +1,6 @@
 import { computed, reactive } from 'vue'
 import { analyzeSchema } from '../api/analysisApi'
-import { INITIAL_UNLOCKED_TABS, TAB_BACKEND_KEYS } from '../constants/tabs'
+import { INITIAL_UNLOCKED_TABS, TAB_BACKEND_KEYS, TAB_IDS } from '../constants/tabs'
 
 const DEFAULT_SCHEMA = `{
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -42,6 +42,11 @@ const statusMessage = computed(() => {
     }
 
     const lexical = state.analysisData.lexical
+    const syntactic = state.analysisData.syntactic
+
+    if (syntactic?.valid) {
+      return `Análisis léxico y sintáctico completados: ${lexical?.total_tokens ?? 0} tokens y ${syntactic.trace_steps} pasos de derivación.`
+    }
 
     if (lexical) {
       return `Análisis léxico completado: ${lexical.total_tokens} tokens procesados y ${lexical.error_count} errores.`
@@ -73,7 +78,7 @@ const statusTone = computed(() => {
   return 'idle'
 })
 
-function normalizeUnlockedTabs(tabs) {
+function normalizeUnlockedTabs(tabs, success = false) {
   const unlocked = new Set(INITIAL_UNLOCKED_TABS)
 
   if (Array.isArray(tabs)) {
@@ -82,6 +87,10 @@ function normalizeUnlockedTabs(tabs) {
         unlocked.add(tab)
       }
     }
+  }
+
+  if (success) {
+    unlocked.add(TAB_BACKEND_KEYS[TAB_IDS.SEMANTIC])
   }
 
   return Array.from(unlocked)
@@ -109,7 +118,7 @@ async function runAnalysis() {
 
     state.analysisData = data
     state.analyzedSchemaText = schemaSnapshot
-    state.unlockedTabs = normalizeUnlockedTabs(data.unlocked_tabs)
+    state.unlockedTabs = normalizeUnlockedTabs(data.unlocked_tabs, data.success)
 
     return data
   } catch (error) {
