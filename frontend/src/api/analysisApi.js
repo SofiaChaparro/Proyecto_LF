@@ -42,6 +42,15 @@ export const API_URL = (import.meta.env.VITE_API_URL || DEFAULT_API_URL).replace
  * @property {Object | null} [syntactic]
  * @property {Object | null} [semantic]
  * @property {Object | null} [automaton]
+ *
+ * @typedef {Object} PayloadValidateResponse
+ * @property {boolean} accepted
+ * @property {number} tropical_weight
+ * @property {'schema' | 'lexical' | 'dpda'} stage
+ * @property {string} message
+ * @property {number | null} [fila]
+ * @property {number | null} [col]
+ * @property {number} tokens_evaluated
  */
 
 function extractErrorMessage(payload, status) {
@@ -95,6 +104,62 @@ export async function analyzeSchema({ mode, schemaText }) {
 
     throw new Error(
       `No se pudo conectar con el servidor de análisis en ${API_URL}. Verifica que FastAPI esté en ejecución.`
+    )
+  } finally {
+    clearTimeout(timeoutId)
+  }
+
+  let payload = null
+
+  try {
+    payload = await response.json()
+  } catch {
+    payload = null
+  }
+
+  if (!response.ok) {
+    throw new Error(extractErrorMessage(payload, response.status))
+  }
+
+  if (!payload || typeof payload !== 'object') {
+    throw new Error('El servidor devolvió una respuesta inválida.')
+  }
+
+  return payload
+}
+
+/**
+ * Valida un payload JSON contra el esquema compilado mediante el DPDA ponderado.
+ *
+ * @param {{ mode: AnalysisMode, schemaText: string, payloadText: string }} request
+ * @returns {Promise<PayloadValidateResponse>}
+ */
+export async function validatePayload({ mode, schemaText, payloadText }) {
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+
+  let response
+
+  try {
+    response = await fetch(`${API_URL}/api/validate-payload`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        mode,
+        schema_text: schemaText,
+        payload_text: payloadText
+      }),
+      signal: controller.signal
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new Error('El servidor tardó demasiado en responder. Inténtalo de nuevo.')
+    }
+
+    throw new Error(
+      `No se pudo conectar con el servidor de validación en ${API_URL}. Verifica que FastAPI esté en ejecución.`
     )
   } finally {
     clearTimeout(timeoutId)

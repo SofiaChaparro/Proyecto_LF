@@ -2,8 +2,13 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.models import AnalyzeRequest, AnalyzeResponse
-from api.services.pipeline import run_compilation_pipeline
+from api.models import (
+    AnalyzeRequest,
+    AnalyzeResponse,
+    PayloadValidateRequest,
+    PayloadValidateResponse,
+)
+from api.services.pipeline import run_compilation_pipeline, validate_payload_pipeline
 
 app = FastAPI(
     title="Compilador DPDA - API",
@@ -30,3 +35,7 @@ def health_check():
 @app.post("/api/analyze", response_model=AnalyzeResponse)
 def analyze_schema(req: AnalyzeRequest):
     return run_compilation_pipeline(req)
+
+@app.post("/api/validate-payload", response_model=PayloadValidateResponse)
+def validate_payload(req: PayloadValidateRequest):
+    return validate_payload_pipeline(req)

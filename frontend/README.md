@@ -84,7 +84,7 @@ frontend/
 - `Análisis Léxico` consume `lexical` del backend: tokens, errores, conteos y resaltado por posición.
 - `Análisis Sintáctico` consume `syntactic` del backend: resumen LL(1), diagnóstico de errores, explorador CST/AST y traza del analizador predictivo.
 - `Análisis Semántico` consume `semantic` del backend: validación de meta-esquema, clasificación Tier A/B/C, registros y máscaras, tabla de símbolos y resolución de `$ref` con ciclos.
-- `Valida payload contra el esquema` se desbloquea cuando el análisis es exitoso; la comparación del payload queda pendiente para una próxima iteración.
+- `Valida payload contra el esquema` consume `automaton` y valida payloads mediante `POST /api/validate-payload`: editor JSON, resultado del DPDA ponderado, métricas del autómata, AFDs compilados, tabla de transiciones y especificación DOT.
 
 ## Producción
 
