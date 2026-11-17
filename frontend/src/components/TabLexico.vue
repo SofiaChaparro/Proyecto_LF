@@ -1,123 +1,60 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useAnalysisStore } from '../stores/analysisStore'
+import { buildHighlightedLines } from '../utils/lexicalHighlights'
 
-const highlightedLines = [
-  {
-    number: 1,
-    segments: [{ text: '{' }]
-  },
-  {
-    number: 2,
-    segments: [{ text: '  "contract_id": "CTR-2026-0042",' }]
-  },
-  {
-    number: 3,
-    segments: [{ text: '  "amount": 12500.50,' }]
-  },
-  {
-    number: 4,
-    segments: [{ text: '  "currency": "USD",' }]
-  },
-  {
-    number: 5,
-    segments: [
-      { text: '  "active": ' },
-      {
-        text: 'tru',
-        error: true,
-        description: 'Literal booleano no reconocido en la línea 5'
-      },
-      { text: ',' }
-    ]
-  },
-  {
-    number: 6,
-    segments: [{ text: '  "email": "ops@example.com",' }]
-  },
-  {
-    number: 7,
-    segments: [
-      { text: '  "retries": ' },
-      {
-        text: '03',
-        error: true,
-        description: 'Número con cero inicial no permitido en la línea 7'
-      },
-      { text: ',' }
-    ]
-  },
-  {
-    number: 8,
-    segments: [
-      { text: '  "notes": "Pago pendiente por confirmar con el proveedor" ' },
-      {
-        text: '%',
-        error: true,
-        description: 'Carácter fuera del alfabeto de JSON en la línea 8'
-      },
-      { text: ',' }
-    ]
-  },
-  {
-    number: 9,
-    segments: [{ text: '  "version": "1.0"' }]
-  },
-  {
-    number: 10,
-    segments: [{ text: '}' }]
-  }
-]
+const { state } = useAnalysisStore()
 
-const tokens = [
-  { token: '{', lexema: '{', fila: 1, col: 1 },
-  { token: 'STRING', lexema: '"contract_id"', fila: 2, col: 3 },
-  { token: ':', lexema: ':', fila: 2, col: 16 },
-  { token: 'STRING', lexema: '"CTR-2026-0042"', fila: 2, col: 18 },
-  { token: ',', lexema: ',', fila: 2, col: 33 },
-  { token: 'STRING', lexema: '"amount"', fila: 3, col: 3 },
-  { token: ':', lexema: ':', fila: 3, col: 11 },
-  { token: 'NUMBER', lexema: '12500.50', fila: 3, col: 13 },
-  { token: ',', lexema: ',', fila: 3, col: 21 },
-  { token: 'STRING', lexema: '"currency"', fila: 4, col: 3 },
-  { token: ':', lexema: ':', fila: 4, col: 13 },
-  { token: 'STRING', lexema: '"USD"', fila: 4, col: 15 },
-  { token: ',', lexema: ',', fila: 4, col: 20 },
-  { token: 'STRING', lexema: '"active"', fila: 5, col: 3 },
-  { token: ':', lexema: ':', fila: 5, col: 11 },
-  { token: 'ERROR', lexema: 'tru', fila: 5, col: 13 },
-  { token: ',', lexema: ',', fila: 5, col: 16 },
-  { token: 'STRING', lexema: '"email"', fila: 6, col: 3 },
-  { token: ':', lexema: ':', fila: 6, col: 10 },
-  { token: 'STRING', lexema: '"ops@example.com"', fila: 6, col: 12 },
-  { token: ',', lexema: ',', fila: 6, col: 29 },
-  { token: 'STRING', lexema: '"retries"', fila: 7, col: 3 },
-  { token: ':', lexema: ':', fila: 7, col: 12 },
-  { token: 'ERROR', lexema: '03', fila: 7, col: 14 },
-  { token: ',', lexema: ',', fila: 7, col: 16 },
-  { token: 'STRING', lexema: '"notes"', fila: 8, col: 3 },
-  { token: ':', lexema: ':', fila: 8, col: 10 },
-  {
-    token: 'STRING',
-    lexema: '"Pago pendiente por confirmar con el proveedor"',
-    fila: 8,
-    col: 12
-  },
-  { token: 'ERROR', lexema: '%', fila: 8, col: 60 },
-  { token: ',', lexema: ',', fila: 8, col: 61 },
-  { token: 'STRING', lexema: '"version"', fila: 9, col: 3 },
-  { token: ':', lexema: ':', fila: 9, col: 12 },
-  { token: 'STRING', lexema: '"1.0"', fila: 9, col: 14 },
-  { token: '}', lexema: '}', fila: 10, col: 1 },
-  { token: 'EOF', lexema: 'EOF', fila: 10, col: 2 }
-]
+const lexical = computed(() => state.analysisData?.lexical ?? null)
+const tokens = computed(() => lexical.value?.preview_tokens ?? [])
+const errors = computed(() => lexical.value?.errors ?? [])
+const highlightedLines = computed(() =>
+  buildHighlightedLines(state.analyzedSchemaText, errors.value)
+)
 
-const tokenCount = tokens.length
-const errorTokenCount = tokens.filter((token) => token.token === 'ERROR').length
+const totalTokens = computed(() => lexical.value?.total_tokens ?? 0)
+const significantTokens = computed(() => lexical.value?.significant_tokens ?? 0)
+const errorCount = computed(() => lexical.value?.error_count ?? errors.value.length)
+const isSuccess = computed(() => Boolean(state.analysisData?.success))
+const hasAnalysis = computed(() => Boolean(lexical.value))
+
+const errorPositions = computed(
+  () => new Set(errors.value.map((error) => `${error.fila}:${error.col}`))
+)
+
+function isErrorToken(token) {
+  return (
+    token.token.toUpperCase().includes('ERROR') ||
+    errorPositions.value.has(`${token.fila}:${token.col}`)
+  )
+}
+
+const errorTokenCount = computed(() => tokens.value.filter(isErrorToken).length)
 const activeTokenIndex = ref(null)
+
+watch(tokens, () => {
+  activeTokenIndex.value = null
+})
 
 function toggleToken(index) {
   activeTokenIndex.value = activeTokenIndex.value === index ? null : index
 }
+
+const resultTitle = computed(() =>
+  isSuccess.value ? 'Análisis léxico válido' : 'Errores léxicos detectados'
+)
+
+const resultMessage = computed(() => {
+  if (state.analysisData?.error?.message) {
+    return state.analysisData.error.message
+  }
+
+  if (isSuccess.value) {
+    return `El autómata procesó ${totalTokens.value} tokens sin incidencias. La entrada puede continuar al análisis sintáctico.`
+  }
+
+  return 'El autómata rechazó la entrada. Corrige los fragmentos resaltados para continuar.'
+})
 </script>
 
 <template>
@@ -130,23 +67,33 @@ function toggleToken(index) {
           una secuencia de tokens. Es el primer filtro de seguridad del procesamiento.
         </p>
       </div>
-      <span class="demo-badge">Vista de demostración</span>
+      <span
+        v-if="hasAnalysis"
+        class="status-badge"
+        :class="isSuccess ? 'status-badge--success' : 'status-badge--error'"
+      >
+        {{ isSuccess ? 'Análisis válido' : 'Con errores' }}
+      </span>
     </header>
 
     <div class="lexical-grid">
       <section class="analysis-card analysis-card--wide" aria-labelledby="schema-errors-title">
         <header class="card-header">
           <div class="card-header__text">
-            <h3 id="schema-errors-title" class="card-title">Esquema con errores</h3>
-            <p class="card-subtitle">Fragmentos rechazados por el autómata durante el recorrido.</p>
+            <h3 id="schema-errors-title" class="card-title">Esquema analizado</h3>
+            <p class="card-subtitle">
+              Contenido enviado al autómata con los errores léxicos resaltados.
+            </p>
           </div>
-          <span class="card-count card-count--error">3 errores</span>
+          <span class="card-count" :class="{ 'card-count--error': errorCount > 0 }">
+            {{ errorCount }} {{ errorCount === 1 ? 'error' : 'errores' }}
+          </span>
         </header>
 
         <div
           class="code-view"
           role="region"
-          aria-label="Esquema de ejemplo con los errores léxicos resaltados"
+          aria-label="Esquema enviado con los errores léxicos resaltados"
           tabindex="0"
         >
           <div v-for="line in highlightedLines" :key="line.number" class="code-line">
@@ -176,7 +123,7 @@ function toggleToken(index) {
             </p>
           </div>
           <span class="card-count">
-            {{ tokenCount }} tokens
+            {{ totalTokens }} tokens
             <span class="card-count__separator" aria-hidden="true">·</span>
             <span class="card-count__error">{{ errorTokenCount }} con error</span>
           </span>
@@ -195,7 +142,7 @@ function toggleToken(index) {
               class="token-pill"
               :class="{
                 'token-pill--active': activeTokenIndex === index,
-                'token-pill--error': token.token === 'ERROR'
+                'token-pill--error': isErrorToken(token)
               }"
               type="button"
               :aria-expanded="activeTokenIndex === index"
@@ -210,9 +157,16 @@ function toggleToken(index) {
                     {{ token.lexema }}
                   </span>
                   <span class="token-pill__meta">[{{ token.fila }}:{{ token.col }}]</span>
+                  <span v-if="token.repeticiones > 1" class="token-pill__repeats">
+                    ×{{ token.repeticiones }}
+                  </span>
                 </span>
               </span>
             </button>
+
+            <p v-if="tokens.length === 0" class="token-empty">
+              No hay tokens para mostrar.
+            </p>
           </div>
 
           <div class="token-inspector__footer">
@@ -232,44 +186,50 @@ function toggleToken(index) {
         <header class="card-header">
           <div class="card-header__text">
             <h3 id="result-title" class="card-title">Mensaje de resultado</h3>
-            <p class="card-subtitle">Estados de referencia del análisis léxico.</p>
+            <p class="card-subtitle">Resultado de la fase léxica ejecutada.</p>
           </div>
         </header>
 
         <div class="result-stack">
-          <div class="result-banner result-banner--error">
+          <div
+            class="result-banner"
+            :class="isSuccess ? 'result-banner--success' : 'result-banner--error'"
+          >
             <div class="result-banner__header">
-              <span class="status-dot status-dot--error" aria-hidden="true"></span>
-              <h4 class="result-banner__title">Error léxico detectado</h4>
-              <span class="result-banner__tag">3 incidencias</span>
+              <span
+                class="status-dot"
+                :class="isSuccess ? 'status-dot--success' : 'status-dot--error'"
+                aria-hidden="true"
+              ></span>
+              <h4 class="result-banner__title">{{ resultTitle }}</h4>
+              <span class="result-banner__tag">
+                {{ isSuccess ? 'Sin incidencias' : `${errorCount} incidencias` }}
+              </span>
             </div>
-            <p class="result-banner__text">
-              El AFD rechazó la entrada en las líneas 5, 7 y 8. La secuencia de tokens no es
-              válida para continuar con el análisis sintáctico.
-            </p>
-            <ul class="result-list">
-              <li><code>tru</code> no es un literal booleano válido (línea 5).</li>
-              <li><code>03</code> contiene un cero inicial no permitido (línea 7).</li>
-              <li><code>%</code> no pertenece al alfabeto de JSON (línea 8).</li>
+            <p class="result-banner__text">{{ resultMessage }}</p>
+            <ul v-if="errors.length > 0" class="result-list">
+              <li v-for="(error, index) in errors" :key="`${error.fila}-${error.col}-${index}`">
+                <code>{{ error.lexema }}</code>
+                {{ error.mensaje }} (línea {{ error.fila }}, columna {{ error.col }}).
+              </li>
             </ul>
           </div>
 
-          <div class="result-banner result-banner--success">
-            <div class="result-banner__header">
-              <span class="status-dot status-dot--success" aria-hidden="true"></span>
-              <h4 class="result-banner__title">Ejecución sin errores</h4>
-              <span class="result-banner__tag">Ejemplo de éxito</span>
+          <dl class="result-stats">
+            <div class="result-stat">
+              <dt>Tokens totales</dt>
+              <dd>{{ totalTokens }}</dd>
             </div>
-            <p class="result-banner__text">
-              Una entrada válida produciría {{ tokenCount }} tokens y permitiría continuar hacia
-              el análisis sintáctico con cero incidencias léxicas.
-            </p>
-          </div>
+            <div class="result-stat">
+              <dt>Tokens significativos</dt>
+              <dd>{{ significantTokens }}</dd>
+            </div>
+            <div class="result-stat">
+              <dt>Errores léxicos</dt>
+              <dd :class="{ 'result-stat__value--error': errorCount > 0 }">{{ errorCount }}</dd>
+            </div>
+          </dl>
         </div>
-
-        <p class="demo-note">
-          Los datos mostrados son estáticos. Esta vista no ejecuta ningún análisis real.
-        </p>
       </section>
     </div>
   </section>
@@ -307,17 +267,27 @@ function toggleToken(index) {
   font-size: 0.83rem;
 }
 
-.demo-badge {
+.status-badge {
   flex: 0 0 auto;
   padding: 3px 9px;
-  background-color: var(--color-surface-muted);
   border: 1px solid var(--color-border);
   border-radius: 999px;
-  color: var(--color-text-muted);
   font-size: 0.67rem;
   font-weight: 600;
   letter-spacing: 0.03em;
   white-space: nowrap;
+}
+
+.status-badge--success {
+  background-color: var(--color-success-bg);
+  border-color: var(--color-success-border);
+  color: var(--color-success);
+}
+
+.status-badge--error {
+  background-color: #fef2f2;
+  border-color: #fecaca;
+  color: #dc2626;
 }
 
 .lexical-grid {
@@ -611,6 +581,22 @@ function toggleToken(index) {
   opacity: 0.92;
 }
 
+.token-pill__repeats {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  background-color: #e2e8f0;
+  border-radius: 4px;
+  color: #475569;
+  font-size: 0.62rem;
+  font-weight: 600;
+}
+
+.token-empty {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.76rem;
+}
+
 .token-inspector__footer {
   display: flex;
   align-items: center;
@@ -744,13 +730,38 @@ function toggleToken(index) {
   color: var(--color-success);
 }
 
-.demo-note {
+.result-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
   margin: 0;
-  padding: 11px 16px;
+}
+
+.result-stat {
+  padding: 10px 12px;
   background-color: var(--color-surface-muted);
-  border-top: 1px solid var(--color-border);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.result-stat dt {
   color: var(--color-text-muted);
-  font-size: 0.7rem;
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.result-stat dd {
+  margin: 4px 0 0;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.result-stat__value--error {
+  color: #dc2626;
 }
 
 @media (max-width: 980px) {

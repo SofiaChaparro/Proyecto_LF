@@ -8,11 +8,11 @@
           referencias, detección de bucles y tipos válidos.
         </p>
       </div>
-      <span class="locked-badge">Deshabilitada</span>
+      <span class="locked-badge">Pendiente</span>
     </header>
 
     <div class="locked-placeholder">
-      Contenido disponible en una etapa posterior.
+      La fase semántica se habilitará en una próxima iteración.
     </div>
   </section>
 </template>

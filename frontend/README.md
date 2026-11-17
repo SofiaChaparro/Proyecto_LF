@@ -1,11 +1,12 @@
 # Interfaz DPDA sobre JSON Schema y XSD
 
-Maqueta de interfaz construida con Vue 3, Composition API, `<script setup>` y Vite. No incluye lógica de análisis ni conexión con el backend.
+Interfaz construida con Vue 3, Composition API, `<script setup>` y Vite. Consume el backend de análisis en FastAPI para ejecutar la fase léxica y habilitar las pestañas según la respuesta.
 
 ## Requisitos
 
 - Node.js 18 o superior
 - npm 9 o superior
+- Backend de FastAPI en ejecución (por defecto en `http://localhost:8000`)
 
 ## Ejecución local
 
@@ -17,12 +18,32 @@ npm run dev
 
 La aplicación estará disponible en `http://localhost:5173`.
 
-Para generar una versión de producción:
+## Configuración de la API
+
+La URL del backend se define con la variable de entorno `VITE_API_URL`. Si no se define, se usa `http://localhost:8000`.
 
 ```bash
-npm run build
-npm run preview
+cp .env.example .env
 ```
+
+```env
+VITE_API_URL=http://localhost:8000
+```
+
+El backend debe permitir el origen del frontend mediante `CORS_ORIGINS`. Para ejecutarlo en local:
+
+```bash
+uvicorn api.server:app --reload --port 8000
+```
+
+## Flujo de análisis
+
+1. La pestaña `Esquema` inicia activa y el resto bloqueadas.
+2. Al pulsar `Iniciar`, se envía `POST /api/analyze` con `{ "mode": "json", "schema_text": "<contenido>" }`.
+3. La interfaz actualiza `unlockedTabs` con `unlocked_tabs` de la respuesta.
+4. Si la fase léxica es válida, la pestaña `Análisis Léxico` se habilita y se abre automáticamente.
+5. La pestaña `Análisis Léxico` muestra el esquema analizado, los tokens emitidos y el resultado real del backend.
+6. El estado de la solicitud aparece junto al botón `Iniciar`; si `success` es `false`, se muestra `error.message`.
 
 ## Estructura
 
@@ -31,10 +52,19 @@ frontend/
 ├── index.html
 ├── package.json
 ├── vite.config.js
+├── .env.example
 ├── README.md
 └── src/
     ├── main.js
     ├── App.vue
+    ├── api/
+    │   └── analysisApi.js
+    ├── constants/
+    │   └── tabs.js
+    ├── stores/
+    │   └── analysisStore.js
+    ├── utils/
+    │   └── lexicalHighlights.js
     ├── styles/
     │   └── global.css
     └── components/
@@ -49,9 +79,15 @@ frontend/
 
 ## Alcance de esta versión
 
-- La pestaña `Esquema` está activa al iniciar y contiene un editor de texto editable.
-- El modo `XSD` y el botón `Convertir a XSD` están deshabilitados.
-- El botón `Iniciar` es clicable, pero no ejecuta ninguna acción.
-- La pestaña `Análisis Léxico` contiene tres secciones estáticas de solo lectura con datos de ejemplo.
-- Las pestañas `Análisis Sintáctico` y `Análisis Semántico` están deshabilitadas.
-- La pestaña `Valida payload contra el esquema` muestra un contenedor reservado sin lógica.
+- `Esquema` permite editar el contenido y seleccionar el modo `JSON` o `XSD`.
+- El botón `Convertir a XSD` permanece deshabilitado.
+- `Análisis Léxico` consume `lexical` del backend: tokens, errores, conteos y resaltado por posición.
+- `Análisis Sintáctico` y `Análisis Semántico` se desbloquean según `unlocked_tabs`, pero su contenido queda pendiente para una próxima iteración.
+- `Valida payload contra el esquema` permanece bloqueada hasta que el backend la incluya en `unlocked_tabs`.
+
+## Producción
+
+```bash
+npm run build
+npm run preview
+```

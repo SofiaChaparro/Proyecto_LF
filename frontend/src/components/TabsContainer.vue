@@ -1,48 +1,58 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import TabEsquema from './TabEsquema.vue'
 import TabLexico from './TabLexico.vue'
 import TabSintactico from './TabSintactico.vue'
 import TabSemantico from './TabSemantico.vue'
 import TabPayload from './TabPayload.vue'
+import { TAB_BACKEND_KEYS, TAB_IDS } from '../constants/tabs'
+import { useAnalysisStore } from '../stores/analysisStore'
 
-const tabs = [
+const { state } = useAnalysisStore()
+
+const baseTabs = [
   {
-    id: 'schema',
+    id: TAB_IDS.SCHEMA,
     label: 'Esquema',
-    enabled: true,
     component: TabEsquema
   },
   {
-    id: 'lexical',
+    id: TAB_IDS.LEXICAL,
     label: 'Análisis Léxico',
-    enabled: true,
     component: TabLexico
   },
   {
-    id: 'syntax',
+    id: TAB_IDS.SYNTAX,
     label: 'Análisis Sintáctico',
-    enabled: false,
     component: TabSintactico
   },
   {
-    id: 'semantic',
+    id: TAB_IDS.SEMANTIC,
     label: 'Análisis Semántico',
-    enabled: false,
     component: TabSemantico
   },
   {
-    id: 'payload',
+    id: TAB_IDS.PAYLOAD,
     label: 'Valida payload contra el esquema',
-    enabled: true,
     component: TabPayload
   }
 ]
 
-const activeTabId = ref('schema')
+const unlockedTabs = computed(() => new Set(state.unlockedTabs))
+
+const tabs = computed(() =>
+  baseTabs.map((tab) => ({
+    ...tab,
+    enabled: unlockedTabs.value.has(TAB_BACKEND_KEYS[tab.id])
+  }))
+)
+
+const activeTabId = ref(TAB_IDS.SCHEMA)
 const tabButtons = ref([])
 
-const activeTab = computed(() => tabs.find((tab) => tab.id === activeTabId.value))
+const activeTab = computed(
+  () => tabs.value.find((tab) => tab.id === activeTabId.value) ?? tabs.value[0]
+)
 
 function setTabButton(element, index) {
   if (element) {
@@ -51,12 +61,35 @@ function setTabButton(element, index) {
 }
 
 function selectTab(tab) {
-  if (!tab.enabled) {
+  if (!tab?.enabled) {
     return
   }
 
   activeTabId.value = tab.id
 }
+
+function handleAnalysisComplete() {
+  const lexicalTab = tabs.value.find((tab) => tab.id === TAB_IDS.LEXICAL)
+
+  if (lexicalTab?.enabled) {
+    activeTabId.value = TAB_IDS.LEXICAL
+  }
+}
+
+watch(
+  tabs,
+  (nextTabs) => {
+    const currentTab = nextTabs.find((tab) => tab.id === activeTabId.value)
+
+    if (currentTab?.enabled) {
+      return
+    }
+
+    const fallback = nextTabs.find((tab) => tab.id === TAB_IDS.SCHEMA) ?? nextTabs[0]
+    activeTabId.value = fallback.id
+  },
+  { immediate: true }
+)
 
 async function handleTabKeydown(event) {
   const handledKeys = ['ArrowRight', 'ArrowLeft', 'Home', 'End']
@@ -67,7 +100,7 @@ async function handleTabKeydown(event) {
 
   event.preventDefault()
 
-  const enabledIndexes = tabs
+  const enabledIndexes = tabs.value
     .map((tab, index) => (tab.enabled ? index : -1))
     .filter((index) => index !== -1)
 
@@ -75,7 +108,7 @@ async function handleTabKeydown(event) {
     return
   }
 
-  const activeIndex = tabs.findIndex((tab) => tab.id === activeTabId.value)
+  const activeIndex = tabs.value.findIndex((tab) => tab.id === activeTabId.value)
   const currentPosition = enabledIndexes.indexOf(activeIndex)
 
   let nextPosition = currentPosition
@@ -92,7 +125,7 @@ async function handleTabKeydown(event) {
   }
 
   const nextIndex = enabledIndexes[nextPosition]
-  selectTab(tabs[nextIndex])
+  selectTab(tabs.value[nextIndex])
 
   await nextTick()
   tabButtons.value[nextIndex]?.focus()
@@ -118,7 +151,7 @@ async function handleTabKeydown(event) {
         :aria-selected="activeTabId === tab.id"
         :aria-controls="`panel-${tab.id}`"
         :tabindex="activeTabId === tab.id ? 0 : -1"
-        :title="tab.enabled ? undefined : 'Disponible en una etapa posterior'"
+        :title="tab.enabled ? undefined : 'Disponible tras ejecutar el análisis'"
         @click="selectTab(tab)"
         @keydown="handleTabKeydown"
       >
@@ -135,7 +168,7 @@ async function handleTabKeydown(event) {
       tabindex="0"
     >
       <KeepAlive>
-        <component :is="activeTab.component" />
+        <component :is="activeTab.component" @analysis-complete="handleAnalysisComplete" />
       </KeepAlive>
     </div>
   </div>

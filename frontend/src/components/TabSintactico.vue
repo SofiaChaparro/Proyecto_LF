@@ -8,11 +8,11 @@
           mediante un DPDA.
         </p>
       </div>
-      <span class="locked-badge">Deshabilitada</span>
+      <span class="locked-badge">Pendiente</span>
     </header>
 
     <div class="locked-placeholder">
-      Contenido disponible en una etapa posterior.
+      La fase sintáctica se habilitará en una próxima iteración.
     </div>
   </section>
 </template>

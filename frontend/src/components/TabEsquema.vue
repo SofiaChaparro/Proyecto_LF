@@ -1,28 +1,38 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
+import { useAnalysisStore } from '../stores/analysisStore'
+
+const emit = defineEmits(['analysisComplete'])
+const { state, statusMessage, statusTone, runAnalysis } = useAnalysisStore()
 
 const modes = [
-  { id: 'json', label: 'JSON', enabled: true },
-  { id: 'xsd', label: 'XSD', enabled: false }
+  { id: 'json', label: 'JSON' },
+  { id: 'xsd', label: 'XSD' }
 ]
 
-const activeMode = ref('json')
+const lineCount = computed(() => state.schemaText.split('\n').length)
+const charCount = computed(() => state.schemaText.length)
+const canAnalyze = computed(() => !state.isLoading && state.schemaText.trim().length > 0)
+const fileName = computed(() => (state.mode === 'json' ? 'schema.json' : 'schema.xsd'))
+const formatLabel = computed(() =>
+  state.mode === 'json' ? 'JSON Schema' : 'XML Schema (XSD)'
+)
 
-const schemaText = ref(`{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Contrato de servicios",
-  "type": "object",
-  "required": ["contract_id", "amount", "currency"],
-  "properties": {
-    "contract_id": { "type": "string" },
-    "amount": { "type": "number", "minimum": 0 },
-    "currency": { "type": "string", "enum": ["USD", "EUR"] },
-    "active": { "type": "boolean" }
+function selectMode(mode) {
+  state.mode = mode.id
+}
+
+async function handleStart() {
+  if (!canAnalyze.value) {
+    return
   }
-}`)
 
-const lineCount = computed(() => schemaText.value.split('\n').length)
-const charCount = computed(() => schemaText.value.length)
+  const result = await runAnalysis()
+
+  if (result) {
+    emit('analysisComplete', result)
+  }
+}
 </script>
 
 <template>
@@ -42,12 +52,10 @@ const charCount = computed(() => schemaText.value.length)
             v-for="mode in modes"
             :key="mode.id"
             class="mode-switch__option"
-            :class="{ 'mode-switch__option--active': activeMode === mode.id }"
+            :class="{ 'mode-switch__option--active': state.mode === mode.id }"
             type="button"
-            :disabled="!mode.enabled"
-            :aria-pressed="activeMode === mode.id"
-            :title="mode.enabled ? undefined : 'Disponible próximamente'"
-            @click="activeMode = mode.id"
+            :aria-pressed="state.mode === mode.id"
+            @click="selectMode(mode)"
           >
             {{ mode.label }}
           </button>
@@ -58,16 +66,16 @@ const charCount = computed(() => schemaText.value.length)
     <div class="editor">
       <div class="editor__bar">
         <div class="editor__file">
-          <span class="editor__file-name">schema.json</span>
+          <span class="editor__file-name">{{ fileName }}</span>
           <span class="editor__file-state">Editable</span>
         </div>
-        <span class="editor__format">JSON Schema</span>
+        <span class="editor__format">{{ formatLabel }}</span>
       </div>
 
       <label class="sr-only" for="schema-input">Contenido del esquema</label>
       <textarea
         id="schema-input"
-        v-model="schemaText"
+        v-model="state.schemaText"
         class="editor__input"
         wrap="off"
         spellcheck="false"
@@ -98,8 +106,23 @@ const charCount = computed(() => schemaText.value.length)
       </div>
 
       <div class="schema-actions__primary">
-        <span class="action-hint">El análisis aún no está conectado.</span>
-        <button class="button button--primary" type="button">Iniciar</button>
+        <span
+          class="action-hint"
+          :class="`action-hint--${statusTone}`"
+          aria-live="polite"
+        >
+          {{ statusMessage }}
+        </span>
+        <button
+          class="button button--primary"
+          type="button"
+          :disabled="!canAnalyze"
+          :aria-busy="state.isLoading"
+          @click="handleStart"
+        >
+          <span v-if="state.isLoading" class="button__spinner" aria-hidden="true"></span>
+          {{ state.isLoading ? 'Analizando...' : 'Iniciar' }}
+        </button>
       </div>
     </div>
   </section>
@@ -298,11 +321,29 @@ const charCount = computed(() => schemaText.value.length)
 }
 
 .action-hint {
+  max-width: 420px;
   color: var(--color-text-muted);
   font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.action-hint--loading {
+  color: var(--color-accent-strong);
+}
+
+.action-hint--error {
+  color: var(--color-error-strong);
+}
+
+.action-hint--success {
+  color: var(--color-success);
 }
 
 .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   padding: 8px 18px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
@@ -321,9 +362,29 @@ const charCount = computed(() => schemaText.value.length)
   color: #ffffff;
 }
 
-.button--primary:hover {
+.button--primary:hover:not(:disabled) {
   background-color: var(--color-accent-strong);
   border-color: var(--color-accent-strong);
+}
+
+.button--primary:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.button__spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: button-spin 700ms linear infinite;
+}
+
+@keyframes button-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .button--secondary {
@@ -374,7 +435,7 @@ const charCount = computed(() => schemaText.value.length)
   }
 
   .action-hint {
-    max-width: 65%;
+    max-width: 100%;
   }
 }
 </style>

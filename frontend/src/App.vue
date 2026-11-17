@@ -13,7 +13,10 @@ import TabsContainer from './components/TabsContainer.vue'
 
     <footer class="app-footer">
       <div class="app-footer__inner">
-        <p>Prototipo de interfaz. La lógica de análisis se conectará en una etapa posterior.</p>
+        <p>
+          Interfaz conectada al backend de análisis DPDA. El estado de cada ejecución se muestra
+          en la pestaña Esquema.
+        </p>
       </div>
     </footer>
   </div>

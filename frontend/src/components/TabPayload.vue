@@ -7,7 +7,7 @@
           Espacio destinado a contrastar un payload concreto con el esquema previamente validado.
         </p>
       </div>
-      <span class="demo-badge">Vista de demostración</span>
+      <span class="demo-badge">Pendiente</span>
     </header>
 
     <div
@@ -17,20 +17,15 @@
       aria-disabled="true"
     >
       <div class="placeholder-area__body">
-        <span class="readonly-tag">Solo lectura</span>
         <p class="placeholder-area__text">
-          Área reservada para la validación del payload contra el esquema
+          Validación de payload contra el esquema
         </p>
         <p class="placeholder-area__hint">
-          Aquí se mostrará el resultado de la validación cuando se integre el backend.
+          Aquí se mostrará el resultado de la validación cuando el backend incluya esta fase.
         </p>
       </div>
       <span class="soon-badge">Próximamente</span>
     </div>
-
-    <p class="demo-note">
-      Esta sección no implementa lógica de validación en la versión actual.
-    </p>
   </section>
 </template>
 
@@ -95,20 +90,6 @@
   max-width: 560px;
 }
 
-.readonly-tag {
-  display: inline-block;
-  margin-bottom: 12px;
-  padding: 2px 7px;
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
-  color: var(--color-text-muted);
-  font-size: 0.62rem;
-  font-weight: 650;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
 .placeholder-area__text {
   margin: 0;
   color: var(--color-text-secondary);
@@ -134,12 +115,6 @@
   font-size: 0.67rem;
   font-weight: 600;
   white-space: nowrap;
-}
-
-.demo-note {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: 0.72rem;
 }
 
 @media (max-width: 640px) {
