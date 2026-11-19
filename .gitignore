@@ -6,6 +6,8 @@ Descripcion_Proyecto.md
 venv/
 env/
 
+.env
+
 # Caché de Python
 __pycache__/
 *.py[cod]
@@ -16,3 +18,4 @@ __pycache__/
 .vscode/
 .idea/
 UTILS/semantic/tests/
+test/

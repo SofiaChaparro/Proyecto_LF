@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { validatePayload } from '../api/analysisApi'
+import LinkedPayloadSelector from './LinkedPayloadSelector.vue'
 import { useAnalysisStore } from '../stores/analysisStore'
 
 const { state } = useAnalysisStore()
@@ -13,6 +14,7 @@ const SAMPLE_PAYLOAD = `{
 }`
 
 const payloadText = ref(SAMPLE_PAYLOAD)
+const selectedPayloadSlug = ref('')
 const isValidating = ref(false)
 const result = ref(null)
 const requestError = ref('')
@@ -39,6 +41,10 @@ const acceptNode = computed(
 
 const compiledSchema = computed(
   () => state.analyzedSchemaText || state.schemaText
+)
+
+const hasLinkedPayloads = computed(
+  () => (state.selectedSuite?.payloads?.length ?? 0) > 0
 )
 
 const payloadLines = computed(() => payloadText.value.split('\n').length)
@@ -73,6 +79,24 @@ watch(
   }
 )
 
+watch(
+  () => state.selectedSuite?.slug,
+  () => {
+    selectedPayloadSlug.value = ''
+    result.value = null
+    requestError.value = ''
+    formatNotice.value = ''
+  }
+)
+
+function handlePayloadSelect(payload) {
+  selectedPayloadSlug.value = payload.slug
+  payloadText.value = payload.payload_text
+  result.value = null
+  requestError.value = ''
+  formatNotice.value = ''
+}
+
 function formatPayload() {
   formatNotice.value = ''
 
@@ -87,6 +111,7 @@ function formatPayload() {
 
 function clearPayload() {
   payloadText.value = ''
+  selectedPayloadSlug.value = ''
   result.value = null
   requestError.value = ''
   formatNotice.value = ''
@@ -171,67 +196,75 @@ onBeforeUnmount(() => {
       </header>
 
       <div class="payload-grid">
-        <div class="payload-editor">
-          <div class="editor-bar">
-            <div class="editor-file">
-              <span class="editor-dot" aria-hidden="true"></span>
-              <span class="editor-name">payload.json</span>
+        <div class="payload-column">
+          <LinkedPayloadSelector
+            v-if="hasLinkedPayloads"
+            :selected-slug="selectedPayloadSlug"
+            @select="handlePayloadSelect"
+          />
+
+          <div class="payload-editor">
+            <div class="editor-bar">
+              <div class="editor-file">
+                <span class="editor-dot" aria-hidden="true"></span>
+                <span class="editor-name">payload.json</span>
+              </div>
+              <div class="editor-actions">
+                <button
+                  class="panel-button"
+                  type="button"
+                  :disabled="!payloadText.trim()"
+                  @click="formatPayload"
+                >
+                  Formatear JSON
+                </button>
+                <button
+                  class="panel-button"
+                  type="button"
+                  :disabled="!payloadText && !result"
+                  @click="clearPayload"
+                >
+                  Limpiar
+                </button>
+              </div>
             </div>
-            <div class="editor-actions">
-              <button
-                class="panel-button"
-                type="button"
-                :disabled="!payloadText.trim()"
-                @click="formatPayload"
-              >
-                Formatear JSON
-              </button>
-              <button
-                class="panel-button"
-                type="button"
-                :disabled="!payloadText && !result"
-                @click="clearPayload"
-              >
-                Limpiar
-              </button>
+
+            <label class="sr-only" for="payload-input">Contenido del payload JSON</label>
+            <textarea
+              id="payload-input"
+              v-model="payloadText"
+              class="payload-input"
+              wrap="off"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+              placeholder="{&#10;  &quot;clave&quot;: &quot;valor&quot;&#10;}"
+            ></textarea>
+
+            <p v-if="formatNotice" class="format-notice" role="status">
+              {{ formatNotice }}
+            </p>
+
+            <div class="editor-footer">
+              <span>{{ payloadLines }} líneas · {{ payloadChars }} caracteres</span>
+              <span>Esquema {{ state.mode.toUpperCase() }}</span>
             </div>
-          </div>
 
-          <label class="sr-only" for="payload-input">Contenido del payload JSON</label>
-          <textarea
-            id="payload-input"
-            v-model="payloadText"
-            class="payload-input"
-            wrap="off"
-            spellcheck="false"
-            autocomplete="off"
-            autocapitalize="off"
-            placeholder="{&#10;  &quot;clave&quot;: &quot;valor&quot;&#10;}"
-          ></textarea>
-
-          <p v-if="formatNotice" class="format-notice" role="status">
-            {{ formatNotice }}
-          </p>
-
-          <div class="editor-footer">
-            <span>{{ payloadLines }} líneas · {{ payloadChars }} caracteres</span>
-            <span>Esquema {{ state.mode.toUpperCase() }}</span>
-          </div>
-
-          <div class="validate-row">
-            <button
-              class="button-primary"
-              type="button"
-              :disabled="!canValidate"
-              :aria-busy="isValidating"
-              @click="handleValidate"
-            >
-              <span v-if="isValidating" class="spinner" aria-hidden="true"></span>
-              {{ isValidating ? 'Validando...' : 'Validar Payload' }}
-            </button>
-            <span class="validate-hint">
-              Se utiliza el esquema analizado previamente.
-            </span>
+            <div class="validate-row">
+              <button
+                class="button-primary"
+                type="button"
+                :disabled="!canValidate"
+                :aria-busy="isValidating"
+                @click="handleValidate"
+              >
+                <span v-if="isValidating" class="spinner" aria-hidden="true"></span>
+                {{ isValidating ? 'Validando...' : 'Validar Payload' }}
+              </button>
+              <span class="validate-hint">
+                Se utiliza el esquema analizado previamente.
+              </span>
+            </div>
           </div>
         </div>
 
@@ -712,8 +745,16 @@ onBeforeUnmount(() => {
   padding: 16px;
 }
 
+.payload-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .payload-editor {
   display: flex;
+  flex: 1;
   min-width: 0;
   flex-direction: column;
   overflow: hidden;

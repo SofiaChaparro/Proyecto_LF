@@ -887,6 +887,7 @@ def simulate_dpda(dpda: WeightedDPDA, tokens: list[dict]) -> tuple[bool, int, st
     state = dpda.initial_state
     stack: list[StackFrame] = [StackFrame(return_state=dpda.accept_state)]
     total_weight = 0
+    violations: list[str] = []
     idx = 0
 
     while idx < len(stream):
@@ -910,7 +911,12 @@ def simulate_dpda(dpda: WeightedDPDA, tokens: list[dict]) -> tuple[bool, int, st
         if chosen is None:
             return False, total_weight, f"Error sintáctico en {tok['fila']}:{tok['col']} token inesperado {tok_type}"
 
-        total_weight += chosen.base_weight
+        if chosen.base_weight > 0:
+            total_weight += chosen.base_weight
+            violations.append(
+                f"[{tok['fila']}:{tok['col']}] base_weight={chosen.base_weight} en q{chosen.src}->q{chosen.dst} ({tok_type} {tok['lexema']})"
+            )
+
         top = stack[-1] if stack else None
 
         if top is not None and chosen.kill_branch_mask:
@@ -919,17 +925,25 @@ def simulate_dpda(dpda: WeightedDPDA, tokens: list[dict]) -> tuple[bool, int, st
         for pred in chosen.predicates:
             if not _eval_predicate(pred, tok, top):
                 if pred.branch_idx >= 0 and top is not None:
-                    # Fallo dentro de una rama de combinador: desactiva esa rama sin abortar aún
                     top.alive_mask &= ~(1 << pred.branch_idx)
                 else:
                     total_weight += pred.violation_weight
+                    violations.append(
+                        f"[{tok['fila']}:{tok['col']}] fallo {pred.kind}({pred.operand}) en {tok['lexema']}"
+                    )
 
         if chosen.stack_op == StackOp.UPDATE_MASK:
             if top is None:
                 return False, total_weight, f"Error de pila en {tok['fila']}:{tok['col']}"
             if isinstance(chosen.stack_arg, dict):
+                current_key = chosen.key_match
+                if current_key is None and tok_type == "STRING":
+                    current_key = json.loads(tok["lexema"])
+
                 for b_idx, bit in chosen.stack_arg.items():
-                    top.branch_masks[b_idx] |= bit
+                    if isinstance(bit, dict):
+                        bit = bit.get(current_key, bit.get("bit", bit.get("mask", 0)))
+                    top.branch_masks[b_idx] |= int(bit)  # <-- SIEMPRE fuera del if
             else:
                 top.reg_mask |= chosen.stack_arg
             state = chosen.dst
@@ -958,4 +972,5 @@ def simulate_dpda(dpda: WeightedDPDA, tokens: list[dict]) -> tuple[bool, int, st
             idx += 1
 
     ok = (state == dpda.accept_state and total_weight == 0)
-    return ok, total_weight, ("OK (conforme)" if ok else f"No conforme (violaciones={total_weight})")
+    detalle = "OK (conforme)" if ok else f"Violaciones ({total_weight}): " + " | ".join(violations)
+    return ok, total_weight, detalle

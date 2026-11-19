@@ -112,21 +112,11 @@ def build_automaton_phase(root_ir: SchemaIR) -> tuple[WeightedDPDA, dict[str, An
     return dpda_min, report
 
 
-def _run_dpda_simulation(dpda: WeightedDPDA, tokens: list[dict]) -> tuple[bool, int]:
+def _run_dpda_simulation(dpda: WeightedDPDA, tokens: list[dict]) -> tuple[bool, int, str]:
     """Ejecuta el simulador DPDA independientemente de si es función o método."""
-    if hasattr(dpda_mod, "simulate_dpda"):
-        res = dpda_mod.simulate_dpda(dpda, tokens)
-    elif hasattr(dpda, "simulate"):
-        res = dpda.simulate(tokens)
-    else:
-        raise RuntimeError("No se encontró simulate_dpda en compiler.dpda_builder")
+    res = dpda_mod.simulate_dpda(dpda, tokens)
 
-    if isinstance(res, tuple):
-        return bool(res[0]), int(res[1])
-    if isinstance(res, dict):
-        return bool(res.get("accepted", False)), int(res.get("weight", 0))
-    return bool(getattr(res, "accepted", False)), int(getattr(res, "weight", 0))
-
+    return bool(res[0]), int(res[1]), str(res[2])
 
 def evaluate_payload_with_dpda(dpda: WeightedDPDA, payload_text: str) -> dict[str, Any]:
     """Tokeniza un payload JSON y lo evalúa contra el DPDA ponderado."""
@@ -147,7 +137,7 @@ def evaluate_payload_with_dpda(dpda: WeightedDPDA, payload_text: str) -> dict[st
     last = tokens[-1] if tokens else {"fila": 1, "col": 1}
     tokens.append({"token": "EOF", "lexema": "", "fila": last["fila"], "col": last["col"]})
 
-    accepted, weight = _run_dpda_simulation(dpda, tokens)
+    accepted, weight, msg = _run_dpda_simulation(dpda, tokens)
 
     return {
         "accepted": accepted and weight == 0,
@@ -156,7 +146,7 @@ def evaluate_payload_with_dpda(dpda: WeightedDPDA, payload_text: str) -> dict[st
         "message": (
             "Payload conforme con el esquema (peso tropical = 0)."
             if (accepted and weight == 0)
-            else f"Payload rechazado por el DPDA (violaciones acumuladas = {weight})."
+            else f"Payload rechazado por el DPDA (violaciones acumuladas = {weight}). | {msg}"
         ),
         "fila": None,
         "col": None,

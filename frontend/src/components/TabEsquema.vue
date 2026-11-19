@@ -1,9 +1,17 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
+import SchemaSuiteSelector from './SchemaSuiteSelector.vue'
 import { useAnalysisStore } from '../stores/analysisStore'
 
 const emit = defineEmits(['analysisComplete'])
-const { state, statusMessage, statusTone, runAnalysis } = useAnalysisStore()
+const {
+  state,
+  statusMessage,
+  statusTone,
+  runAnalysis,
+  loadTestSuites,
+  clearSelectedSuite
+} = useAnalysisStore()
 
 const modes = [
   { id: 'json', label: 'JSON' },
@@ -19,8 +27,20 @@ const formatLabel = computed(() =>
 )
 
 function selectMode(mode) {
+  if (state.mode === mode.id) {
+    return
+  }
+
   state.mode = mode.id
+
+  if (state.selectedSuite && state.selectedSuite.format !== mode.id) {
+    clearSelectedSuite()
+  }
 }
+
+onMounted(() => {
+  loadTestSuites()
+})
 
 async function handleStart() {
   if (!canAnalyze.value) {
@@ -62,6 +82,8 @@ async function handleStart() {
         </div>
       </div>
     </header>
+
+    <SchemaSuiteSelector />
 
     <div class="editor">
       <div class="editor__bar">
