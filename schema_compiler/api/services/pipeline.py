@@ -11,11 +11,11 @@ from api.models import (
     SemanticResult,
     SyntacticResult,
 )
-from compiler.automaton_report import build_automaton_phase, evaluate_payload_with_dpda
-from compiler.dpda_builder import WeightedDPDA
-from compiler.lexer import analyze_lexical_phase
-from compiler.semantic_report import analyze_semantic_phase
-from compiler.syntatic_report import analyze_syntactic_phase
+from compiler.f4_dpda.automaton_report import build_automaton_phase, evaluate_payload_with_dpda
+from compiler.f4_dpda.dpda_builder import WeightedDPDA
+from compiler.f1_lexical.lexer import analyze_lexical_phase
+from compiler.f3_semantic.semantic_report import analyze_semantic_phase
+from compiler.f2_syntactic.syntatic_report import analyze_syntactic_phase
 
 
 @lru_cache(maxsize=32)

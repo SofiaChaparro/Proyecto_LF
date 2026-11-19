@@ -19,3 +19,5 @@ __pycache__/
 .idea/
 UTILS/semantic/tests/
 test/
+
+*doc.md

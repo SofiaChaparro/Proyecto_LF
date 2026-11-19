@@ -1,8 +1,8 @@
-from compiler.lexer import tokenizar_con_recuperacion
-from compiler.parser_ll1 import read_glc, compute_sets, build_parsing_table, parse_ll1
-from compiler.ast_builder import cst_to_ast
-from compiler.semantic import SymbolTable, compile_schema_ast, detect_unproductive_cycles, SemanticError
-from compiler.dpda_builder import DPDABuilder, verify_determinism, minimize_dpda, simulate_dpda
+from compiler.f1_lexical.lexer import tokenizar_con_recuperacion
+from compiler.f2_syntactic.parser_ll1 import read_glc, compute_sets, build_parsing_table, parse_ll1
+from compiler.f2_syntactic.ast_builder import cst_to_ast
+from compiler.f3_semantic.semantic import SymbolTable, compile_schema_ast, detect_unproductive_cycles, SemanticError
+from compiler.f4_dpda.dpda_builder import DPDABuilder, verify_determinism, minimize_dpda, simulate_dpda
 
 JSON_GRAMMAR = """
 J -> V

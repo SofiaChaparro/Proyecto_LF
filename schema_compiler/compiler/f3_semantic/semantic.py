@@ -1,6 +1,11 @@
 from dataclasses import dataclass, field
+import json
+import re
 from typing import Any, Optional
-from compiler.ast_builder import AstNode
+from urllib.parse import unquote
+
+from compiler.f2_syntactic.ast_builder import AstNode
+from compiler.f4_dpda.regex_afd import RegexCompilationError, validate_regex_subset
 
 
 class SemanticError(Exception):
@@ -27,6 +32,7 @@ CORE_KEYWORDS = {
 
 META_SCHEMA_KEYWORDS = ANNOTATION_KEYWORDS | CORE_KEYWORDS
 VALID_TYPES = {"null", "boolean", "object", "array", "number", "string", "integer"}
+MAX_REQUIRED_BITS = 64
 
 
 @dataclass
@@ -73,6 +79,8 @@ class TierCComplex:
 @dataclass
 class SchemaIR:
     pointer: str
+    fila: int = 0
+    col: int = 0
     boolean_schema: Optional[bool] = None
     ref_raw: Optional[str] = None
     ref_target: Optional["SchemaIR"] = None
@@ -93,6 +101,35 @@ def _ast_to_python(node: AstNode) -> Any:
     return None
 
 
+def _canonical_json_key(val: Any) -> str:
+    """Clave canónica según igualdad semántica de JSON Schema Draft 2020-12."""
+    if isinstance(val, bool):
+        return f"bool:{val}"
+    if isinstance(val, (int, float)):
+        num = int(val) if float(val).is_integer() else float(val)
+        return f"num:{num}"
+    if val is None:
+        return "null"
+    if isinstance(val, str):
+        return f"str:{val}"
+    if isinstance(val, list):
+        return "arr:[" + ",".join(_canonical_json_key(x) for x in val) + "]"
+    if isinstance(val, dict):
+        items = sorted((k, _canonical_json_key(v)) for k, v in val.items())
+        return "obj:{" + ",".join(f"{json.dumps(k)}:{v}" for k, v in items) + "}"
+    return repr(val)
+
+def _validate_regular_pattern(pattern: str, fila: int, col: int, pointer: str) -> None:
+    """Verifica sintaxis regex, subconjunto regular y cotas anti-ReDoS usando el compilador AFD."""
+    try:
+        re.compile(pattern)
+        validate_regex_subset(pattern)
+    except (re.error, RegexCompilationError) as exc:
+        raise SemanticError(
+            f"Patrón regex inválido o fuera del lenguaje regular en 'pattern': {exc}",
+            fila, col, pointer,
+        )
+
 def escape_json_pointer(token: str) -> str:
     return token.replace("~", "~0").replace("/", "~1")
 
@@ -108,6 +145,8 @@ class SymbolTable:
 
     def add_pending_ref(self, ir: SchemaIR, ref_str: str, fila: int, col: int):
         ir.ref_raw = ref_str
+        ir.fila = fila
+        ir.col = col
         self.pending_refs.append((ir, ref_str, fila, col))
 
     def resolve_all_refs(self):
@@ -118,7 +157,8 @@ class SymbolTable:
                     f"Solo se soportan referencias locales (#/...), recibido: '{ref_str}'",
                     fila, col, ir.pointer,
                 )
-            target = self.schemas_by_pointer.get(ref_str)
+            decoded_ref = "#" + unquote(ref_str[1:]) if len(ref_str) > 1 else "#"
+            target = self.schemas_by_pointer.get(decoded_ref)
             if target is None:
                 raise SemanticError(
                     f"Referencia no resuelta: '{ref_str}' no existe en la tabla de símbolos",
@@ -130,7 +170,7 @@ class SymbolTable:
 
 def compile_schema_ast(ast: AstNode, pointer: str, symtab: SymbolTable) -> SchemaIR:
     if ast.tipo == "bool":
-        ir = SchemaIR(pointer=pointer, boolean_schema=ast.valor)
+        ir = SchemaIR(pointer=pointer, fila=ast.fila, col=ast.col, boolean_schema=ast.valor)
         symtab.register(pointer, ir)
         return ir
 
@@ -140,7 +180,7 @@ def compile_schema_ast(ast: AstNode, pointer: str, symtab: SymbolTable) -> Schem
             ast.fila, ast.col, pointer,
         )
 
-    ir = SchemaIR(pointer=pointer)
+    ir = SchemaIR(pointer=pointer, fila=ast.fila, col=ast.col)
     symtab.register(pointer, ir)
     props: dict[str, tuple[dict, AstNode]] = ast.valor
 
@@ -190,7 +230,19 @@ def compile_schema_ast(ast: AstNode, pointer: str, symtab: SymbolTable) -> Schem
         _, e_node = props["enum"]
         if e_node.tipo != "array" or not e_node.valor:
             raise SemanticError("'enum' debe ser un arreglo no vacío", e_node.fila, e_node.col, pointer)
-        ir.tier_a.enum_values = [_ast_to_python(item) for item in e_node.valor]
+        seen_enum: set[str] = set()
+        parsed_enum: list[Any] = []
+        for item in e_node.valor:
+            py_val = _ast_to_python(item)
+            canon = _canonical_json_key(py_val)
+            if canon in seen_enum:
+                raise SemanticError(
+                    f"El arreglo 'enum' contiene valores duplicados: {json.dumps(py_val, ensure_ascii=False)}",
+                    item.fila, item.col, pointer,
+                )
+            seen_enum.add(canon)
+            parsed_enum.append(py_val)
+        ir.tier_a.enum_values = parsed_enum
 
     if "properties" in props:
         _, p_node = props["properties"]
@@ -233,6 +285,11 @@ def compile_schema_ast(ast: AstNode, pointer: str, symtab: SymbolTable) -> Schem
         _, req_node = props["required"]
         if req_node.tipo != "array" or not all(n.tipo == "string" for n in req_node.valor):
             raise SemanticError("'required' debe ser un arreglo de cadenas", req_node.fila, req_node.col, pointer)
+        if len(req_node.valor) > MAX_REQUIRED_BITS:
+            raise SemanticError(
+                "'required' excede el límite de 64 propiedades soportado por registros de máscara de bits",
+                req_node.fila, req_node.col, pointer,
+            )
         seen = set()
         for idx, item_node in enumerate(req_node.valor):
             fname = item_node.valor
@@ -254,6 +311,34 @@ def compile_schema_ast(ast: AstNode, pointer: str, symtab: SymbolTable) -> Schem
                 raise SemanticError(f"'{int_kw}' debe ser un entero >= 0", i_node.fila, i_node.col, pointer)
             setattr(ir.tier_a if "Length" in int_kw else ir.tier_b, attr, i_node.valor)
 
+    # Validación de consistencia de rangos e intervalos (Tier A y Tier B)
+    bound_pairs = [
+        ("minimum", ir.tier_a.minimum, "maximum", ir.tier_a.maximum),
+        ("minLength", ir.tier_a.min_length, "maxLength", ir.tier_a.max_length),
+        ("minItems", ir.tier_b.min_items, "maxItems", ir.tier_b.max_items),
+        ("minProperties", ir.tier_b.min_properties, "maxProperties", ir.tier_b.max_properties),
+    ]
+    for kw_min, v_min, kw_max, v_max in bound_pairs:
+        if v_min is not None and v_max is not None and v_min > v_max:
+            _, min_node = props[kw_min]
+            raise SemanticError(
+                f"Rango insatisfacible: '{kw_min}' ({v_min}) es mayor que '{kw_max}' ({v_max})",
+                min_node.fila, min_node.col, pointer,
+            )
+
+    strict_pairs = [
+        ("exclusiveMinimum", ir.tier_a.exclusive_minimum, "exclusiveMaximum", ir.tier_a.exclusive_maximum),
+        ("minimum", ir.tier_a.minimum, "exclusiveMaximum", ir.tier_a.exclusive_maximum),
+        ("exclusiveMinimum", ir.tier_a.exclusive_minimum, "maximum", ir.tier_a.maximum),
+    ]
+    for kw_a, va, kw_b, vb in strict_pairs:
+        if va is not None and vb is not None and va >= vb:
+            _, node_a = props[kw_a]
+            raise SemanticError(
+                f"Intervalo numérico vacío entre '{kw_a}' ({va}) y '{kw_b}' ({vb})",
+                node_a.fila, node_a.col, pointer,
+            )
+
     # 5. Tier C: combinadores, pattern, uniqueItems, dependentRequired
     for comb_kw, attr in [("allOf", "all_of"), ("anyOf", "any_of"), ("oneOf", "one_of")]:
         if comb_kw in props:
@@ -273,6 +358,7 @@ def compile_schema_ast(ast: AstNode, pointer: str, symtab: SymbolTable) -> Schem
         _, pat_node = props["pattern"]
         if pat_node.tipo != "string":
             raise SemanticError("'pattern' debe ser una cadena regex", pat_node.fila, pat_node.col, pointer)
+        _validate_regular_pattern(pat_node.valor, pat_node.fila, pat_node.col, pointer)
         ir.tier_c.pattern = pat_node.valor
 
     if "uniqueItems" in props:
@@ -296,13 +382,24 @@ def compile_schema_ast(ast: AstNode, pointer: str, symtab: SymbolTable) -> Schem
     return ir
 
 
-def detect_unproductive_cycles(root_ir: SchemaIR) -> list[dict[str, str]]:
+def detect_unproductive_cycles(
+    root_ir: SchemaIR,
+    symtab: Optional[SymbolTable] = None,
+) -> list[dict[str, str]]:
     """
     Detecta ciclos no productivos (epsilon-ciclos infinitos -> lanza SemanticError)
     y retorna los ciclos productivos válidos (recursión que consume tokens).
+    Si se pasa `symtab`, inspecciona también definiciones huérfanas en `$defs`.
     """
     epsilon_state: dict[str, int] = {}
     productive_cycles: list[dict[str, str]] = []
+    seen_productive_edges: set[tuple[str, str]] = set()
+
+    def register_productive(src_ptr: str, dst_ptr: str):
+        edge = (src_ptr, dst_ptr)
+        if edge not in seen_productive_edges:
+            seen_productive_edges.add(edge)
+            productive_cycles.append({"from": src_ptr, "to": dst_ptr})
 
     def dfs(node: SchemaIR, epsilon_path: list[str], full_ancestors: set[str]):
         if node.boolean_schema is not None:
@@ -313,8 +410,10 @@ def detect_unproductive_cycles(root_ir: SchemaIR) -> list[dict[str, str]]:
             ciclo_str = " -> ".join(epsilon_path + [node.pointer])
             raise SemanticError(
                 f"Ciclo no productivo detectado (recursión sin consumir tokens): {ciclo_str}",
-                0, 0, node.pointer,
+                node.fila, node.col, node.pointer,
             )
+        if st == 2:
+            return
 
         epsilon_state[node.pointer] = 1
         next_eps = epsilon_path + [node.pointer]
@@ -331,7 +430,7 @@ def detect_unproductive_cycles(root_ir: SchemaIR) -> list[dict[str, str]]:
 
         for nb in eps_neighbors:
             if nb.pointer in full_ancestors and nb.pointer not in next_eps:
-                productive_cycles.append({"from": node.pointer, "to": nb.pointer})
+                register_productive(node.pointer, nb.pointer)
             else:
                 dfs(nb, next_eps, next_ancestors)
 
@@ -345,9 +444,15 @@ def detect_unproductive_cycles(root_ir: SchemaIR) -> list[dict[str, str]]:
 
         for child in prod_children:
             if child.pointer in next_ancestors:
-                productive_cycles.append({"from": node.pointer, "to": child.pointer})
+                register_productive(node.pointer, child.pointer)
             else:
                 dfs(child, [], next_ancestors)
 
     dfs(root_ir, [], set())
+
+    if symtab is not None:
+        for ptr, ir_node in symtab.schemas_by_pointer.items():
+            if epsilon_state.get(ptr, 0) == 0:
+                dfs(ir_node, [], set())
+
     return productive_cycles

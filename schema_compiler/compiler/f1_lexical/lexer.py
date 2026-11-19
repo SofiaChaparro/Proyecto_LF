@@ -2,13 +2,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from compiler.afd import AFD
+from compiler.f1_lexical.afd import AFD
 
 EOF_CHAR = "\x04"
 JSON_DELIMITERS = {" ", "\t", "\n", "\r", "{", "}", "[", "]", ":", ",", EOF_CHAR}
 LITERAL_TOKENS = {"NUMBER", "TRUE", "FALSE", "NULL"}
 
-JSON_UNION_AFD_PATH = Path(__file__).resolve().parent.parent / "config/json_lexer.json"
+JSON_UNION_AFD_PATH = Path(__file__).resolve().parent.parent.parent / "config/json_lexer.json"
 _CACHED_UNION_AFD: Optional[AFD] = None
 
 

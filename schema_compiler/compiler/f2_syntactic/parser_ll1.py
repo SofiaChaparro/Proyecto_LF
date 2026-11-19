@@ -1,9 +1,8 @@
 from functools import lru_cache
 from typing import Optional
 
-from compiler.ll1_table import build_parsing_table, compute_sets, read_glc
+from compiler.f2_syntactic.ll1_table import build_parsing_table, compute_sets, read_glc
 
-# Pega aquí exactamente la misma gramática BNF que usas en main.py para mantener compatibilidad con ast_builder.py
 JSON_GRAMMAR = """
 J -> V
 V -> O | A | STRING | NUMBER | TRUE | FALSE | NULL

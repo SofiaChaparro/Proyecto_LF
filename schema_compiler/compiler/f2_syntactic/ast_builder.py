@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from typing import Any
-from .parser_ll1 import Nodo
+from compiler.f2_syntactic.parser_ll1 import Nodo
 
 @dataclass
 class AstNode:

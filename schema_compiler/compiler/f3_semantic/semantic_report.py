@@ -1,7 +1,7 @@
 from typing import Any
 
-from compiler.ast_builder import AstNode
-from compiler.semantic import (
+from compiler.f2_syntactic.ast_builder import AstNode
+from compiler.f3_semantic.semantic import (
     SchemaIR,
     SemanticError,
     SymbolTable,
@@ -13,7 +13,8 @@ from compiler.semantic import (
 def _infer_pointer_role(pointer: str) -> str:
     if pointer == "#":
         return "Esquema Raíz"
-    if "/$defs/" in pointer and pointer.count("/") == 2:
+    parts = pointer.split("/")
+    if len(parts) >= 3 and parts[-2] == "$defs":
         return "Definición ($defs)"
     if pointer.endswith("/items"):
         return "Ítem de arreglo"
@@ -24,7 +25,7 @@ def _infer_pointer_role(pointer: str) -> str:
     for comb in ("/allOf/", "/anyOf/", "/oneOf/"):
         if comb in pointer:
             return f"Rama ({comb.strip('/')})"
-    if "/properties/" in pointer:
+    if len(parts) >= 3 and parts[-2] == "properties":
         return "Propiedad"
     return "Sub-esquema"
 
@@ -57,19 +58,53 @@ def _build_report_payload(
             "types": types_list,
             "is_ref_target": ptr in ref_targets,
             "ref_to": ir.ref_raw,
+            "fila": ir.fila,
+            "col": ir.col,
         })
 
         # Clasificación Tier A
         if ir.tier_a.allowed_types:
-            tier_a_items.append({"pointer": ptr, "keyword": "type", "detail": ", ".join(sorted(ir.tier_a.allowed_types))})
+            tier_a_items.append({
+                "pointer": ptr,
+                "keyword": "type",
+                "detail": ", ".join(sorted(ir.tier_a.allowed_types)),
+            })
         if ir.tier_a.const_value[0]:
-            tier_a_items.append({"pointer": ptr, "keyword": "const", "detail": repr(ir.tier_a.const_value[1])})
+            tier_a_items.append({
+                "pointer": ptr,
+                "keyword": "const",
+                "detail": repr(ir.tier_a.const_value[1]),
+            })
         if ir.tier_a.enum_values is not None:
-            tier_a_items.append({"pointer": ptr, "keyword": "enum", "detail": f"{len(ir.tier_a.enum_values)} valores"})
+            tier_a_items.append({
+                "pointer": ptr,
+                "keyword": "enum",
+                "detail": f"{len(ir.tier_a.enum_values)} valores",
+            })
         if ir.tier_a.properties:
-            tier_a_items.append({"pointer": ptr, "keyword": "properties", "detail": ", ".join(ir.tier_a.properties.keys())})
+            tier_a_items.append({
+                "pointer": ptr,
+                "keyword": "properties",
+                "detail": ", ".join(ir.tier_a.properties.keys()),
+            })
+        if "additionalProperties" in ir.keywords_used:
+            ap = ir.tier_a.additional_properties
+            ap_detail = (
+                ap.pointer
+                if isinstance(ap, SchemaIR)
+                else ("false (objeto cerrado)" if ap is False else "true (objeto abierto)")
+            )
+            tier_a_items.append({
+                "pointer": ptr,
+                "keyword": "additionalProperties",
+                "detail": ap_detail,
+            })
         if ir.tier_a.items is not None:
-            tier_a_items.append({"pointer": ptr, "keyword": "items", "detail": ir.tier_a.items.pointer})
+            tier_a_items.append({
+                "pointer": ptr,
+                "keyword": "items",
+                "detail": ir.tier_a.items.pointer,
+            })
         for kw, val in [
             ("minimum", ir.tier_a.minimum), ("maximum", ir.tier_a.maximum),
             ("exclusiveMinimum", ir.tier_a.exclusive_minimum), ("exclusiveMaximum", ir.tier_a.exclusive_maximum),
@@ -93,12 +128,18 @@ def _build_report_payload(
                 "keyword": "required",
                 "detail": f"Máscara {bin(ir.tier_b.required_target_mask)} ({n_bits} bits)",
             })
-        for kw, val in [
-            ("minItems", ir.tier_b.min_items), ("maxItems", ir.tier_b.max_items),
-            ("minProperties", ir.tier_b.min_properties), ("maxProperties", ir.tier_b.max_properties),
+        for kw, op_sym, val in [
+            ("minItems", ">=", ir.tier_b.min_items),
+            ("maxItems", "<=", ir.tier_b.max_items),
+            ("minProperties", ">=", ir.tier_b.min_properties),
+            ("maxProperties", "<=", ir.tier_b.max_properties),
         ]:
             if val is not None:
-                tier_b_items.append({"pointer": ptr, "keyword": kw, "detail": f"Contador <= {val}"})
+                tier_b_items.append({
+                    "pointer": ptr,
+                    "keyword": kw,
+                    "detail": f"Contador {op_sym} {val}",
+                })
 
         if has_registers:
             n_bits = max(len(ir.tier_b.required_mask_map), 1)
@@ -166,7 +207,8 @@ def _build_report_payload(
         {
             "source": r["source"],
             "target": r["target"],
-            "productive": (r["source"], r["target"]) in prod_pairs,
+            "productive": True,
+            "recursive": (r["source"], r["target"]) in prod_pairs,
         }
         for r in symtab.resolved_refs
     ]
@@ -201,7 +243,7 @@ def analyze_semantic_phase(ast_root: AstNode) -> dict[str, Any]:
         symtab = SymbolTable()
         root_ir = compile_schema_ast(ast_root, "#", symtab)
         symtab.resolve_all_refs()
-        productive_cycles = detect_unproductive_cycles(root_ir)
+        productive_cycles = detect_unproductive_cycles(root_ir, symtab)
         return _build_report_payload(root_ir, symtab, productive_cycles)
     except SemanticError as exc:
         return {

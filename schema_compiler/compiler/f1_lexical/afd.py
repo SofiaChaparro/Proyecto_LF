@@ -5,15 +5,6 @@ import json
 from pathlib import Path
 import warnings
 
-_EXPECT_RE = re.compile(r'\|(?:\s*)(ACEPTA|RECHAZA|1|0)\s*$', re.IGNORECASE)
-WS_DECODE = {
-    '␠': ' ',      # U+2420 -> space
-    '␉': '\t',     # U+2409 -> tab
-    '␊': '\n',     # U+240A -> LF
-    '␍': '\r',     # U+240D -> CR
-}
-EPSILON_TOKENS = {'ε', '<ε>', '<EPSILON>', '<EMPTY>', '∅'}
-
 class AFD:
     def __init__(self, Q, sigma, delta, q0, F, alfabetos=None,finales_a_token=None):
         """
@@ -106,6 +97,6 @@ class AFD:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         return cls.from_dict(data)
 
-    def clasificar(self, estado: str):
+    def clasificar(self, estado: str) -> str | None:
             """Token que representa 'estado', o None si no es final."""
             return self.finales_a_token.get(estado)

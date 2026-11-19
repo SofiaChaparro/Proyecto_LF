@@ -1,8 +1,8 @@
 import re
 from typing import Any, Optional
 
-from compiler.ast_builder import AstNode, cst_to_ast
-from compiler.parser_ll1 import parse_ll1, LL1SyntaxError
+from compiler.f2_syntactic.ast_builder import AstNode, cst_to_ast
+from compiler.f2_syntactic.parser_ll1 import parse_ll1, LL1SyntaxError
 
 
 def _serialize_cst(node: Any, max_depth: int = 12, _depth: int = 0) -> dict[str, Any]:

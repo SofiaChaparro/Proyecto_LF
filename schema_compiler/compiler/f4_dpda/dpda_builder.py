@@ -1,115 +1,18 @@
-from copy import copy
-from dataclasses import dataclass, field
-from enum import Enum
-import json
 from typing import Any, Optional
 
-from compiler.regex_afd import StaticDFA, compile_regex_to_dfa
-from compiler.semantic import SchemaIR, TierADirect, TierBRegisters, TierCComplex
-
-
-FIRST_VALUE_TOKENS = ("LBRACE", "LBRACKET", "STRING", "NUMBER", "TRUE", "FALSE", "NULL")
-MAX_BRANCHES = 8  # Límite acotado de ramas por combinador (cero asignación dinámica)
-
-
-class StackOp(Enum):
-    NONE = "NONE"
-    PUSH = "PUSH"
-    POP = "POP"
-    UPDATE_MASK = "UPDATE_MASK"
-    INC_AND_PUSH = "INC_AND_PUSH"
-
-
-@dataclass(frozen=True)
-class Predicate:
-    kind: str
-    operand: Any
-    cost: int
-    branch_idx: int = -1             # >= 0 si pertenece a la rama i de un combinador
-    violation_weight: int = 1
-
-
-@dataclass
-class Transition:
-    src: int
-    token: str
-    key_match: Optional[str] = None
-    consume: bool = True
-    predicates: list[Predicate] = field(default_factory=list)
-    dst: int = -1
-    stack_op: StackOp = StackOp.NONE
-    stack_arg: Any = None
-    base_weight: int = 0
-    kill_branch_mask: int = 0        # Bits de ramas que murieron estructuralmente en esta transición
-
-
-@dataclass
-class WeightedDPDA:
-    states: dict[int, str]
-    initial_state: int
-    accept_state: int
-    transitions: list[Transition]
-    pointer_to_entry: dict[str, int] = field(default_factory=dict)
-    compiled_dfas: list[StaticDFA] = field(default_factory=list)
-
-    def summary(self) -> str:
-        return (
-            f"WeightedDPDA(estados={len(self.states)}, "
-            f"transiciones={len(self.transitions)}, "
-            f"afds_pattern={len(self.compiled_dfas)}, "
-            f"q0={self.initial_state}, F={{{self.accept_state}}})"
-        )
-
-    def to_dict(self) -> dict:
-        """Serialización JSON para el visualizador web (Fase 7) y codegen (Fase 5)."""
-        return {
-            "initial_state": self.initial_state,
-            "accept_state": self.accept_state,
-            "states": [{"id": sid, "label": lbl} for sid, lbl in sorted(self.states.items())],
-            "transitions": [
-                {
-                    "src": t.src,
-                    "token": t.token,
-                    "key_match": t.key_match,
-                    "consume": t.consume,
-                    "dst": t.dst,
-                    "stack_op": t.stack_op.value,
-                    "stack_arg": t.stack_arg,
-                    "base_weight": t.base_weight,
-                    "predicates": [
-                        {"kind": p.kind, "cost": p.cost, "branch": p.branch_idx}
-                        for p in t.predicates
-                    ],
-                }
-                for t in self.transitions
-            ],
-        }
-
-    def to_dot(self) -> str:
-        """Exporta el autómata en formato Graphviz DOT."""
-        lines = [
-            "digraph WeightedDPDA {",
-            "  rankdir=LR;",
-            '  node [shape=circle, fontname="monospace", fontsize=10];',
-            f'  {self.accept_state} [shape=doublecircle, color=green4, label="{self.states[self.accept_state]}"];',
-            f'  __start [shape=point]; __start -> {self.initial_state};',
-        ]
-        for sid, lbl in sorted(self.states.items()):
-            if sid != self.accept_state:
-                lines.append(f'  {sid} [label="{lbl}"];')
-
-        for t in self.transitions:
-            dst = "POP" if t.stack_op == StackOp.POP else str(t.dst)
-            if dst == "POP":
-                continue
-            lbl = t.token if t.key_match is None else f'{t.token}({t.key_match})'
-            if t.stack_op != StackOp.NONE:
-                lbl += f" / {t.stack_op.value}"
-            if t.predicates:
-                lbl += f" [{','.join(p.kind for p in t.predicates)}]"
-            lines.append(f'  {t.src} -> {dst} [label="{lbl}"];')
-        lines.append("}")
-        return "\n".join(lines)
+from compiler.f3_semantic.semantic import SchemaIR, TierCComplex
+from compiler.f4_dpda.dpda_model import (
+    DPDACompilationError,
+    FIRST_VALUE_TOKENS,
+    MAX_BRANCHES,
+    MAX_COMBINATOR_DEPTH,
+    MAX_DPDA_STATES,
+    Predicate,
+    StackOp,
+    Transition,
+    WeightedDPDA,
+)
+from compiler.f4_dpda.regex_afd import StaticDFA, compile_regex_to_dfa
 
 
 def _infer_token_for_python_value(val: Any) -> str:
@@ -129,8 +32,15 @@ def _infer_token_for_python_value(val: Any) -> str:
 
 
 class DPDABuilder:
-    def __init__(self):
+    def __init__(
+        self,
+        *,
+        _comb_counter: Optional[list[int]] = None,
+        _comb_depth: int = 0,
+    ):
         self._next_id = 0
+        self._comb_counter = _comb_counter if _comb_counter is not None else [0]
+        self._comb_depth = _comb_depth
         self.states: dict[int, str] = {}
         self.transitions: list[Transition] = []
         self.compiled_entries: dict[str, int] = {}
@@ -138,7 +48,16 @@ class DPDABuilder:
         self.accept_state = self._new_state("S_ACCEPT")
         self.skip_any_entry = self._build_skip_any_value()
 
+    def _next_comb_id(self) -> int:
+        cid = self._comb_counter[0]
+        self._comb_counter[0] += 1
+        return cid
+
     def _new_state(self, label: str) -> int:
+        if len(self.states) >= MAX_DPDA_STATES:
+            raise DPDACompilationError(
+                f"El autómata producto excede el límite de {MAX_DPDA_STATES} estados (mitigación de recursos)"
+            )
         sid = self._next_id
         self._next_id += 1
         self.states[sid] = f"q{sid}:{label}"
@@ -164,8 +83,8 @@ class DPDABuilder:
         stack_op: StackOp = StackOp.NONE,
         stack_arg: Any = None,
         base_weight: int = 0,
-        kill_branch_mask: int = 0,
-    ):
+        kill_by_comb: Optional[dict[int, int]] = None,
+    ) -> None:
         preds = sorted(predicates or [], key=lambda p: p.cost)
         self.transitions.append(
             Transition(
@@ -178,7 +97,7 @@ class DPDABuilder:
                 stack_op=stack_op,
                 stack_arg=stack_arg,
                 base_weight=base_weight,
-                kill_branch_mask=kill_branch_mask,
+                kill_by_comb=dict(kill_by_comb) if kill_by_comb else {},
             )
         )
 
@@ -247,8 +166,13 @@ class DPDABuilder:
                 self._add_trans(q_fail, tok, self.skip_any_entry, consume=False, base_weight=1)
             return q_fail
 
-        # Tier C: Combinadores lógicos (allOf, anyOf, oneOf) -> Producto síncrono
-        if ir.tier_c.all_of or ir.tier_c.any_of or ir.tier_c.one_of:
+        # Tier C: Combinadores lógicos (allOf, anyOf, oneOf, not) -> Producto síncrono
+        if (
+            ir.tier_c.all_of
+            or ir.tier_c.any_of
+            or ir.tier_c.one_of
+            or ir.tier_c.not_schema is not None
+        ):
             return self._compile_combinator(ir)
 
         allowed = ir.tier_a.allowed_types
@@ -261,6 +185,7 @@ class DPDABuilder:
             or ir.tier_a.additional_properties is not True
             or ir.tier_b.min_properties is not None
             or ir.tier_b.max_properties is not None
+            or ir.tier_c.dependent_required
         )
         has_arr_structure = bool(
             ir.tier_a.items is not None
@@ -284,9 +209,27 @@ class DPDABuilder:
         if allowed is not None or inferred_tokens is not None:
             return self._compile_primitive(ir, allowed, inferred_tokens)
 
-        # Nodo con restricciones solo de pattern / límites sin 'type'
-        if ir.tier_c.pattern is not None or ir.tier_a.min_length is not None or ir.tier_a.max_length is not None:
+        has_str_constraints = (
+            ir.tier_c.pattern is not None
+            or ir.tier_a.min_length is not None
+            or ir.tier_a.max_length is not None
+        )
+        has_num_constraints = any(
+            v is not None
+            for v in (
+                ir.tier_a.minimum,
+                ir.tier_a.maximum,
+                ir.tier_a.exclusive_minimum,
+                ir.tier_a.exclusive_maximum,
+                ir.tier_a.multiple_of,
+            )
+        )
+        if has_str_constraints and has_num_constraints:
+            return self._compile_primitive(ir, {"string", "number"}, None)
+        if has_str_constraints:
             return self._compile_primitive(ir, {"string"}, None)
+        if has_num_constraints:
+            return self._compile_primitive(ir, {"number"}, None)
 
         self.compiled_entries[ir.pointer] = self.skip_any_entry
         return self.skip_any_entry
@@ -301,11 +244,21 @@ class DPDABuilder:
 
         close_preds: list[Predicate] = []
         if ir.tier_b.required_target_mask > 0:
-            close_preds.append(Predicate("REQ_MASK", ir.tier_b.required_target_mask, cost=1))
+            close_preds.append(
+                Predicate(
+                    "REQ_MASK",
+                    (ir.tier_b.required_target_mask, dict(ir.tier_b.required_mask_map), ir.pointer),
+                    cost=1,
+                )
+            )
         if ir.tier_b.min_properties is not None:
             close_preds.append(Predicate("MIN_PROPS", ir.tier_b.min_properties, cost=1))
         if ir.tier_b.max_properties is not None:
             close_preds.append(Predicate("MAX_PROPS", ir.tier_b.max_properties, cost=1))
+        if ir.tier_c.dependent_required:
+            close_preds.append(
+                Predicate("DEPENDENT_REQ", dict(ir.tier_c.dependent_required), cost=2)
+            )
 
         self._add_trans(q_open, "LBRACE", q_first_key)
         self._add_trans(q_first_key, "RBRACE", predicates=close_preds, stack_op=StackOp.POP)
@@ -317,7 +270,7 @@ class DPDABuilder:
             q_colon = self._new_state(f"{ir.pointer}:COLON_{prop_name}")
 
             bit = ir.tier_b.required_mask_map.get(prop_name, 0)
-            op = StackOp.UPDATE_MASK if bit > 0 else StackOp.NONE
+            op = StackOp.UPDATE_MASK if bit > 0 else StackOp.RECORD_KEY
 
             for key_state in (q_first_key, q_next_key):
                 self._add_trans(
@@ -339,7 +292,12 @@ class DPDABuilder:
 
         for key_state in (q_first_key, q_next_key):
             self._add_trans(
-                key_state, "STRING", q_colon_extra, key_match=None, base_weight=extra_weight
+                key_state,
+                "STRING",
+                q_colon_extra,
+                key_match=None,
+                stack_op=StackOp.RECORD_KEY,
+                base_weight=extra_weight,
             )
         self._add_trans(
             q_colon_extra, "COLON", extra_entry, stack_op=StackOp.PUSH, stack_arg=q_after_val
@@ -374,6 +332,12 @@ class DPDABuilder:
         self._add_trans(q_after_item, "RBRACKET", predicates=close_preds, stack_op=StackOp.POP)
         self._add_trans(q_after_item, "COMMA", q_next_item)
 
+        push_arg = (
+            {"return_state": q_after_item, "track_unique": True}
+            if ir.tier_c.unique_items
+            else q_after_item
+        )
+
         for item_wait_state in (q_first_item, q_next_item):
             for tok in FIRST_VALUE_TOKENS:
                 self._add_trans(
@@ -382,7 +346,7 @@ class DPDABuilder:
                     item_entry,
                     consume=False,
                     stack_op=StackOp.INC_AND_PUSH,
-                    stack_arg=q_after_item,
+                    stack_arg=push_arg,
                 )
 
         return q_open
@@ -427,7 +391,11 @@ class DPDABuilder:
             self._add_trans(q_val, "STRING", predicates=preds, stack_op=StackOp.POP)
 
         if allow_tok({"number", "integer"}, "NUMBER"):
-            num_kind = "integer" if (allowed and "integer" in allowed and "number" not in allowed) else "number"
+            num_kind = (
+                "integer"
+                if (allowed and "integer" in allowed and "number" not in allowed)
+                else "number"
+            )
             preds = [Predicate("TYPE", num_kind, cost=1)] + common_value_preds("NUMBER")
             if ir.tier_a.minimum is not None:
                 preds.append(Predicate("MIN", ir.tier_a.minimum, cost=2))
@@ -456,61 +424,109 @@ class DPDABuilder:
         return q_val
 
     # ==========================================================================
-    # PRODUCTO SÍNCRONO DE AUTÓMATAS PARA COMBINADORES (allOf, anyOf, oneOf)
+    # PRODUCTO SÍNCRONO DE AUTÓMATAS PARA COMBINADORES (allOf, anyOf, oneOf, not)
     # ==========================================================================
 
     def _compile_combinator(self, ir: SchemaIR) -> int:
+        if self._comb_depth >= MAX_COMBINATOR_DEPTH:
+            raise DPDACompilationError(
+                f"Profundidad de combinadores anidados en '{ir.pointer}' excede el límite de "
+                f"{MAX_COMBINATOR_DEPTH} (mitigación explosión de estados)"
+            )
+
+        # Descomponer si el nodo mezcla múltiples combinadores o restricciones locales Tier A/B
+        sub_combinators: list[SchemaIR] = []
         if ir.tier_c.all_of:
+            sub_combinators.append(
+                SchemaIR(pointer=f"{ir.pointer}#allOf", tier_c=TierCComplex(all_of=ir.tier_c.all_of))
+            )
+        if ir.tier_c.any_of:
+            sub_combinators.append(
+                SchemaIR(pointer=f"{ir.pointer}#anyOf", tier_c=TierCComplex(any_of=ir.tier_c.any_of))
+            )
+        if ir.tier_c.one_of:
+            sub_combinators.append(
+                SchemaIR(pointer=f"{ir.pointer}#oneOf", tier_c=TierCComplex(one_of=ir.tier_c.one_of))
+            )
+        if ir.tier_c.not_schema is not None:
+            sub_combinators.append(
+                SchemaIR(
+                    pointer=f"{ir.pointer}#not",
+                    tier_c=TierCComplex(not_schema=ir.tier_c.not_schema),
+                )
+            )
+
+        has_local_constraints = bool(
+            ir.tier_a.allowed_types
+            or ir.tier_a.const_value[0]
+            or ir.tier_a.enum_values is not None
+            or ir.tier_a.properties
+            or ir.tier_a.additional_properties is not True
+            or ir.tier_a.items is not None
+            or ir.tier_a.minimum is not None
+            or ir.tier_a.maximum is not None
+            or ir.tier_a.exclusive_minimum is not None
+            or ir.tier_a.exclusive_maximum is not None
+            or ir.tier_a.multiple_of is not None
+            or ir.tier_a.min_length is not None
+            or ir.tier_a.max_length is not None
+            or ir.tier_b.required_mask_map
+            or ir.tier_b.min_items is not None
+            or ir.tier_b.max_items is not None
+            or ir.tier_b.min_properties is not None
+            or ir.tier_b.max_properties is not None
+            or ir.tier_c.pattern is not None
+            or ir.tier_c.unique_items
+            or ir.tier_c.dependent_required
+        )
+
+        if has_local_constraints or len(sub_combinators) > 1:
+            mode = "ALL_OF"
+            branches: list[SchemaIR] = []
+            if has_local_constraints:
+                branches.append(
+                    SchemaIR(
+                        pointer=f"{ir.pointer}#base",
+                        tier_a=ir.tier_a,
+                        tier_b=ir.tier_b,
+                        tier_c=TierCComplex(
+                            pattern=ir.tier_c.pattern,
+                            unique_items=ir.tier_c.unique_items,
+                            dependent_required=ir.tier_c.dependent_required,
+                        ),
+                    )
+                )
+            branches.extend(sub_combinators)
+        elif ir.tier_c.all_of:
             mode = "ALL_OF"
             branches = list(ir.tier_c.all_of)
         elif ir.tier_c.any_of:
             mode = "ANY_OF"
             branches = list(ir.tier_c.any_of)
-        else:
+        elif ir.tier_c.one_of:
             mode = "ONE_OF"
             branches = list(ir.tier_c.one_of)
+        else:
+            mode = "NOT"
+            branches = [ir.tier_c.not_schema]  # type: ignore[list-item]
 
         if len(branches) > MAX_BRANCHES:
-            raise ValueError(f"Combinador en {ir.pointer} excede el máximo de {MAX_BRANCHES} ramas")
-
-        # Si el nodo padre también tiene restricciones propias (ej. properties), las incluimos
-        has_local_constraints = bool(
-            ir.tier_a.allowed_types
-            or ir.tier_a.properties
-            or ir.tier_b.required_mask_map
-            or ir.tier_a.items
-            or ir.tier_c.pattern
-        )
-        if has_local_constraints:
-            base_ir = SchemaIR(
-                pointer=f"{ir.pointer}#base",
-                tier_a=ir.tier_a,
-                tier_b=ir.tier_b,
-                tier_c=TierCComplex(pattern=ir.tier_c.pattern, unique_items=ir.tier_c.unique_items),
+            raise DPDACompilationError(
+                f"Combinador en '{ir.pointer}' excede el máximo de {MAX_BRANCHES} ramas"
             )
-            if mode == "ALL_OF":
-                branches = [base_ir] + branches
-            else:
-                # base_ir AND combinator(branches)
-                sub_comb = SchemaIR(
-                    pointer=f"{ir.pointer}#subcomb",
-                    tier_c=TierCComplex(
-                        any_of=ir.tier_c.any_of,
-                        one_of=ir.tier_c.one_of,
-                    ),
-                )
-                mode = "ALL_OF"
-                branches = [base_ir, sub_comb]
 
-        # Compilar cada rama en un sub-builder para obtener sus transiciones locales
+        comb_id = self._next_comb_id()
+
         sub_builders: list[DPDABuilder] = []
         sub_entries: list[int] = []
         sub_trans_map: list[dict[int, list[Transition]]] = []
 
         for b_ir in branches:
-            sb = DPDABuilder()
+            sb = DPDABuilder(
+                _comb_counter=self._comb_counter,
+                _comb_depth=self._comb_depth + 1,
+            )
             entry = sb.compile_node(b_ir)
-            # Compartir DFAs compilados
             for dfa in sb.compiled_dfas:
                 self._register_dfa(dfa.pattern)
             tmap: dict[int, list[Transition]] = {s: [] for s in sb.states}
@@ -525,24 +541,26 @@ class DPDABuilder:
         init_tuple = tuple(sub_entries)
 
         prod_state_ids: dict[tuple[int, ...], int] = {}
+        prod_state_depth: dict[tuple[int, ...], int] = {}
         queue: list[tuple[int, ...]] = []
 
-        def get_prod_state(tup: tuple[int, ...]) -> int:
+        def get_prod_state(tup: tuple[int, ...], depth: int) -> int:
             if tup not in prod_state_ids:
-                lbl = f"{ir.pointer}:PROD_{mode}{tup}"
+                lbl = f"{ir.pointer}:PROD_{mode}#{comb_id}{tup}"
                 sid = self._new_state(lbl)
                 prod_state_ids[tup] = sid
+                prod_state_depth[tup] = depth
                 queue.append(tup)
             return prod_state_ids[tup]
 
-        entry_sid = get_prod_state(init_tuple)
+        entry_sid = get_prod_state(init_tuple, 0)
         self.compiled_entries[ir.pointer] = entry_sid
 
         while queue:
             curr_tup = queue.pop(0)
             curr_sid = prod_state_ids[curr_tup]
+            curr_depth = prod_state_depth[curr_tup]
 
-            # Recolectar todos los (token, key_match) relevantes en las ramas activas
             triggers: set[tuple[str, Optional[str]]] = set()
             for i, s_i in enumerate(curr_tup):
                 if s_i == DONE:
@@ -550,17 +568,18 @@ class DPDABuilder:
                 for t in sub_trans_map[i].get(s_i, []):
                     triggers.add((t.token, t.key_match))
 
-            # Asegurar evaluación sobre todos los tokens iniciales si estamos en inicio
             for tok, km in sorted(triggers, key=lambda x: (x[0], x[1] or "")):
                 next_states: list[int] = []
                 ret_states: list[int] = []
                 comb_preds: list[Predicate] = []
-                kill_mask = 0
+                kill_by_comb: dict[int, int] = {}
                 any_push = False
                 any_pop = False
                 any_consume = False
-                mask_updates: dict[int, int] = {}
+                any_record_key = False
+                mask_updates: dict[int, dict[int, int]] = {}
                 inc_count = False
+                track_unique = False
 
                 for i, s_i in enumerate(curr_tup):
                     if s_i == DONE:
@@ -568,7 +587,6 @@ class DPDABuilder:
                         ret_states.append(DONE)
                         continue
 
-                    # Buscar transición exacta o wildcard en la rama i
                     chosen: Optional[Transition] = None
                     for t in sub_trans_map[i].get(s_i, []):
                         if t.token == tok and t.key_match == km:
@@ -581,8 +599,7 @@ class DPDABuilder:
                                 break
 
                     if chosen is None:
-                        # Rama i muere estructuralmente; usa SKIP_ANY_VALUE para mantener pila sincronizada
-                        kill_mask |= (1 << i)
+                        kill_by_comb[comb_id] = kill_by_comb.get(comb_id, 0) | (1 << i)
                         skip_entry = sub_builders[i].skip_any_entry
                         for st in sub_trans_map[i].get(skip_entry, []):
                             if st.token == tok:
@@ -595,18 +612,46 @@ class DPDABuilder:
                         continue
 
                     if chosen.base_weight > 0:
-                        kill_mask |= (1 << i)
+                        kill_by_comb[comb_id] = kill_by_comb.get(comb_id, 0) | (1 << i)
+
+                    for inner_cid, inner_kill in chosen.kill_by_comb.items():
+                        kill_by_comb[inner_cid] = kill_by_comb.get(inner_cid, 0) | inner_kill
 
                     for p in chosen.predicates:
-                        comb_preds.append(
-                            Predicate(
-                                kind=p.kind,
-                                operand=p.operand,
-                                cost=p.cost,
-                                branch_idx=i,
-                                violation_weight=p.violation_weight,
+                        if p.comb_id == -1:
+                            comb_preds.append(
+                                Predicate(
+                                    kind=p.kind,
+                                    operand=p.operand,
+                                    cost=p.cost,
+                                    comb_id=comb_id,
+                                    branch_idx=i,
+                                    violation_weight=p.violation_weight,
+                                )
                             )
-                        )
+                        else:
+                            parent_cid = (
+                                comb_id
+                                if (p.kind.startswith("COMB_") and p.parent_comb_id == -1)
+                                else p.parent_comb_id
+                            )
+                            parent_bidx = (
+                                i
+                                if (p.kind.startswith("COMB_") and p.parent_comb_id == -1)
+                                else p.parent_branch_idx
+                            )
+                            comb_preds.append(
+                                Predicate(
+                                    kind=p.kind,
+                                    operand=p.operand,
+                                    cost=p.cost,
+                                    comb_id=p.comb_id,
+                                    branch_idx=p.branch_idx,
+                                    parent_comb_id=parent_cid,
+                                    parent_branch_idx=parent_bidx,
+                                    violation_weight=p.violation_weight,
+                                )
+                            )
 
                     if chosen.consume:
                         any_consume = True
@@ -618,14 +663,31 @@ class DPDABuilder:
                     elif chosen.stack_op == StackOp.INC_AND_PUSH:
                         any_push = True
                         inc_count = True
+                        if isinstance(chosen.stack_arg, dict):
+                            ret_states.append(chosen.stack_arg["return_state"])
+                            if chosen.stack_arg.get("track_unique"):
+                                track_unique = True
+                        else:
+                            ret_states.append(chosen.stack_arg)
                         next_states.append(chosen.dst)
-                        ret_states.append(chosen.stack_arg)
                     elif chosen.stack_op == StackOp.POP:
                         any_pop = True
                         next_states.append(DONE)
                         ret_states.append(DONE)
                     elif chosen.stack_op == StackOp.UPDATE_MASK:
-                        mask_updates[i] = chosen.stack_arg
+                        any_record_key = True
+                        if isinstance(chosen.stack_arg, dict):
+                            for inner_cid, bmap in chosen.stack_arg.items():
+                                dst_bmap = mask_updates.setdefault(inner_cid, {})
+                                for b_idx, bit in bmap.items():
+                                    dst_bmap[b_idx] = dst_bmap.get(b_idx, 0) | bit
+                        else:
+                            dst_bmap = mask_updates.setdefault(comb_id, {})
+                            dst_bmap[i] = dst_bmap.get(i, 0) | int(chosen.stack_arg)
+                        next_states.append(chosen.dst)
+                        ret_states.append(DONE)
+                    elif chosen.stack_op == StackOp.RECORD_KEY:
+                        any_record_key = True
                         next_states.append(chosen.dst)
                         ret_states.append(DONE)
                     else:
@@ -636,22 +698,35 @@ class DPDABuilder:
                 all_done = all(s == DONE for s in nxt_tup)
 
                 if all_done and any_pop:
-                    # Fin del valor del combinador: evaluar condición (ALL_OF / ANY_OF / ONE_OF)
-                    comb_preds.append(
-                        Predicate(kind=f"COMB_{mode}", operand=(k, kill_mask), cost=1)
-                    )
+                    # Evaluar el veredicto del combinador solo al cerrar su valor raíz (curr_depth == 0),
+                    # nunca al cerrar propiedades escalares o subestructuras internas (curr_depth > 0).
+                    if curr_depth == 0:
+                        last_kill_here = kill_by_comb.get(comb_id, 0)
+                        comb_preds.append(
+                            Predicate(
+                                kind=f"COMB_{mode}",
+                                operand=(k, last_kill_here),
+                                cost=10,
+                                comb_id=comb_id,
+                            )
+                        )
                     self._add_trans(
                         curr_sid,
                         tok,
                         consume=any_consume,
                         predicates=comb_preds,
                         stack_op=StackOp.POP,
-                        kill_branch_mask=kill_mask,
+                        kill_by_comb=kill_by_comb,
                     )
                 elif any_push:
-                    dst_sid = get_prod_state(nxt_tup)
-                    ret_sid = get_prod_state(tuple(ret_states))
+                    dst_sid = get_prod_state(nxt_tup, curr_depth + 1)
+                    ret_sid = get_prod_state(tuple(ret_states), curr_depth)
                     op = StackOp.INC_AND_PUSH if inc_count else StackOp.PUSH
+                    arg = (
+                        {"return_state": ret_sid, "track_unique": True}
+                        if (inc_count and track_unique)
+                        else ret_sid
+                    )
                     self._add_trans(
                         curr_sid,
                         tok,
@@ -660,12 +735,20 @@ class DPDABuilder:
                         consume=any_consume,
                         predicates=comb_preds,
                         stack_op=op,
-                        stack_arg=ret_sid,
-                        kill_branch_mask=kill_mask,
+                        stack_arg=arg,
+                        kill_by_comb=kill_by_comb,
                     )
                 else:
-                    dst_sid = get_prod_state(nxt_tup)
-                    op = StackOp.UPDATE_MASK if mask_updates else StackOp.NONE
+                    dst_sid = get_prod_state(nxt_tup, curr_depth)
+                    if mask_updates:
+                        op = StackOp.UPDATE_MASK
+                        arg = mask_updates
+                    elif any_record_key:
+                        op = StackOp.RECORD_KEY
+                        arg = None
+                    else:
+                        op = StackOp.NONE
+                        arg = None
                     self._add_trans(
                         curr_sid,
                         tok,
@@ -674,303 +757,8 @@ class DPDABuilder:
                         consume=any_consume,
                         predicates=comb_preds,
                         stack_op=op,
-                        stack_arg=mask_updates if mask_updates else None,
-                        kill_branch_mask=kill_mask,
+                        stack_arg=arg,
+                        kill_by_comb=kill_by_comb,
                     )
 
         return entry_sid
-
-
-# ==============================================================================
-# VERIFICACIÓN DE DETERMINISMO Y MINIMIZACIÓN DE ESTADOS
-# ==============================================================================
-
-def verify_determinism(dpda: WeightedDPDA) -> list[str]:
-    errors = []
-    seen: dict[tuple[int, str, Optional[str]], Transition] = {}
-    for t in dpda.transitions:
-        key = (t.src, t.token, t.key_match)
-        if key in seen:
-            prev = seen[key]
-            errors.append(
-                f"No determinismo en estado {t.src} con token={t.token}, key={t.key_match}: "
-                f"dst {prev.dst} vs {t.dst}"
-            )
-        else:
-            seen[key] = t
-    return errors
-
-
-def _make_hashable(val: Any) -> Any:
-    if isinstance(val, dict):
-        return tuple(sorted((k, _make_hashable(v)) for k, v in val.items()))
-    if isinstance(val, (list, tuple)):
-        return tuple(_make_hashable(v) for v in val)
-    return val
-
-def minimize_dpda(dpda: WeightedDPDA) -> WeightedDPDA:
-    all_states = list(dpda.states.keys())
-    partition: dict[int, int] = {
-        s: (1 if s == dpda.accept_state else 0) for s in all_states
-    }
-
-    trans_by_src: dict[int, list[Transition]] = {s: [] for s in all_states}
-    for t in dpda.transitions:
-        trans_by_src[t.src].append(t)
-
-    changed = True
-    while changed:
-        changed = False
-        signatures: dict[tuple, int] = {}
-        new_partition: dict[int, int] = {}
-        next_group = 0
-
-        for s in all_states:
-            sig_items = []
-            for t in sorted(trans_by_src[s], key=lambda x: (x.token, x.key_match or "")):
-                dst_group = -1 if t.dst == -1 else partition[t.dst]
-                arg_group = (
-                    partition[t.stack_arg]
-                    if t.stack_op in (StackOp.PUSH, StackOp.INC_AND_PUSH) and isinstance(t.stack_arg, int)
-                    else _make_hashable(t.stack_arg)
-                )
-                preds_sig = tuple(
-                    (p.kind, _make_hashable(p.operand), p.cost, p.branch_idx, p.violation_weight)
-                    for p in t.predicates
-                )
-                sig_items.append((
-                    t.token,
-                    t.key_match,
-                    t.consume,
-                    preds_sig,
-                    dst_group,
-                    t.stack_op,
-                    arg_group,
-                    t.base_weight,
-                    t.kill_branch_mask,
-                ))
-            sig = (partition[s], tuple(sig_items))
-            if sig not in signatures:
-                signatures[sig] = next_group
-                next_group += 1
-            new_partition[s] = signatures[sig]
-
-        if len(set(new_partition.values())) != len(set(partition.values())):
-            changed = True
-            partition = new_partition
-
-    new_states: dict[int, str] = {}
-    for s in sorted(all_states):
-        g = partition[s]
-        if g not in new_states:
-            new_states[g] = dpda.states[s]
-
-    new_transitions: list[Transition] = []
-    seen_edges = set()
-    for t in dpda.transitions:
-        src_g = partition[t.src]
-        dst_g = -1 if t.dst == -1 else partition[t.dst]
-        arg_g = (
-            partition[t.stack_arg]
-            if t.stack_op in (StackOp.PUSH, StackOp.INC_AND_PUSH) and isinstance(t.stack_arg, int)
-            else t.stack_arg
-        )
-        edge_key = (src_g, t.token, t.key_match, dst_g, t.stack_op, str(arg_g))
-        if edge_key not in seen_edges:
-            seen_edges.add(edge_key)
-            new_transitions.append(
-                Transition(
-                    src=src_g,
-                    token=t.token,
-                    key_match=t.key_match,
-                    consume=t.consume,
-                    predicates=t.predicates,
-                    dst=dst_g,
-                    stack_op=t.stack_op,
-                    stack_arg=arg_g,
-                    base_weight=t.base_weight,
-                    kill_branch_mask=t.kill_branch_mask,
-                )
-            )
-
-    new_ptr_map = {ptr: partition[sid] for ptr, sid in dpda.pointer_to_entry.items()}
-    return WeightedDPDA(
-        states=new_states,
-        initial_state=partition[dpda.initial_state],
-        accept_state=partition[dpda.accept_state],
-        transitions=new_transitions,
-        pointer_to_entry=new_ptr_map,
-        compiled_dfas=dpda.compiled_dfas,
-    )
-
-
-# ==============================================================================
-# SIMULADOR DE REFERENCIA (INCLUYE AFD DE PATTERN Y REGISTROS POR RAMA)
-# ==============================================================================
-
-@dataclass
-class StackFrame:
-    return_state: int
-    reg_mask: int = 0
-    reg_count: int = 0
-    branch_masks: list[int] = field(default_factory=lambda: [0] * MAX_BRANCHES)
-    alive_mask: int = (1 << MAX_BRANCHES) - 1
-
-
-def _token_to_python_scalar(tok: dict) -> Any:
-    t = tok["token"]
-    lex = tok["lexema"]
-    if t == "STRING":
-        return json.loads(lex)
-    if t == "NUMBER":
-        return float(lex) if ("." in lex or "e" in lex.lower()) else int(lex)
-    if t == "TRUE":
-        return True
-    if t == "FALSE":
-        return False
-    return None
-
-
-def _eval_predicate(pred: Predicate, tok: dict, frame: Optional[StackFrame]) -> bool:
-    lex = tok["lexema"]
-    if pred.kind == "TYPE":
-        if pred.operand == "integer":
-            return tok["token"] == "NUMBER" and "." not in lex and "e" not in lex.lower()
-        return True
-    if pred.kind == "CONST":
-        return _token_to_python_scalar(tok) == pred.operand
-    if pred.kind == "ENUM":
-        return _token_to_python_scalar(tok) in pred.operand
-    if pred.kind == "MIN":
-        return float(lex) >= pred.operand
-    if pred.kind == "MAX":
-        return float(lex) <= pred.operand
-    if pred.kind == "EX_MIN":
-        return float(lex) > pred.operand
-    if pred.kind == "EX_MAX":
-        return float(lex) < pred.operand
-    if pred.kind == "MULT_OF":
-        return (float(lex) / pred.operand).is_integer()
-    if pred.kind == "MIN_LEN":
-        return len(json.loads(lex)) >= pred.operand
-    if pred.kind == "MAX_LEN":
-        return len(json.loads(lex)) <= pred.operand
-    if pred.kind == "PATTERN":
-        dfa: StaticDFA = pred.operand
-        return dfa.matches(json.loads(lex))
-    if pred.kind == "REQ_MASK":
-        if frame is None:
-            return False
-        mask = frame.branch_masks[pred.branch_idx] if pred.branch_idx >= 0 else frame.reg_mask
-        return (mask & pred.operand) == pred.operand
-    if pred.kind == "MIN_ITEMS":
-        return frame is not None and frame.reg_count >= pred.operand
-    if pred.kind == "MAX_ITEMS":
-        return frame is not None and frame.reg_count <= pred.operand
-    if pred.kind.startswith("COMB_"):
-        if frame is None:
-            return False
-        k, last_kill = pred.operand
-        full_mask = (1 << k) - 1
-        alive = (frame.alive_mask & ~last_kill) & full_mask
-        if pred.kind == "COMB_ALL_OF":
-            return alive == full_mask
-        if pred.kind == "COMB_ANY_OF":
-            return alive != 0
-        if pred.kind == "COMB_ONE_OF":
-            return alive != 0 and (alive & (alive - 1)) == 0
-    return True
-
-
-def simulate_dpda(dpda: WeightedDPDA, tokens: list[dict]) -> tuple[bool, int, str]:
-    stream = tokens + [{"token": "EOF", "lexema": "", "fila": -1, "col": -1}]
-    state = dpda.initial_state
-    stack: list[StackFrame] = [StackFrame(return_state=dpda.accept_state)]
-    total_weight = 0
-    violations: list[str] = []
-    idx = 0
-
-    while idx < len(stream):
-        tok = stream[idx]
-        tok_type = tok["token"]
-        candidates = [t for t in dpda.transitions if t.src == state and t.token == tok_type]
-
-        chosen: Optional[Transition] = None
-        if tok_type == "STRING":
-            raw_key = json.loads(tok["lexema"])
-            for c in candidates:
-                if c.key_match == raw_key:
-                    chosen = c
-                    break
-        if chosen is None:
-            for c in candidates:
-                if c.key_match is None:
-                    chosen = c
-                    break
-
-        if chosen is None:
-            return False, total_weight, f"Error sintáctico en {tok['fila']}:{tok['col']} token inesperado {tok_type}"
-
-        if chosen.base_weight > 0:
-            total_weight += chosen.base_weight
-            violations.append(
-                f"[{tok['fila']}:{tok['col']}] base_weight={chosen.base_weight} en q{chosen.src}->q{chosen.dst} ({tok_type} {tok['lexema']})"
-            )
-
-        top = stack[-1] if stack else None
-
-        if top is not None and chosen.kill_branch_mask:
-            top.alive_mask &= ~chosen.kill_branch_mask
-
-        for pred in chosen.predicates:
-            if not _eval_predicate(pred, tok, top):
-                if pred.branch_idx >= 0 and top is not None:
-                    top.alive_mask &= ~(1 << pred.branch_idx)
-                else:
-                    total_weight += pred.violation_weight
-                    violations.append(
-                        f"[{tok['fila']}:{tok['col']}] fallo {pred.kind}({pred.operand}) en {tok['lexema']}"
-                    )
-
-        if chosen.stack_op == StackOp.UPDATE_MASK:
-            if top is None:
-                return False, total_weight, f"Error de pila en {tok['fila']}:{tok['col']}"
-            if isinstance(chosen.stack_arg, dict):
-                current_key = chosen.key_match
-                if current_key is None and tok_type == "STRING":
-                    current_key = json.loads(tok["lexema"])
-
-                for b_idx, bit in chosen.stack_arg.items():
-                    if isinstance(bit, dict):
-                        bit = bit.get(current_key, bit.get("bit", bit.get("mask", 0)))
-                    top.branch_masks[b_idx] |= int(bit)  # <-- SIEMPRE fuera del if
-            else:
-                top.reg_mask |= chosen.stack_arg
-            state = chosen.dst
-        elif chosen.stack_op == StackOp.PUSH:
-            inherited_alive = top.alive_mask if top else ((1 << MAX_BRANCHES) - 1)
-            stack.append(StackFrame(return_state=chosen.stack_arg, alive_mask=inherited_alive))
-            state = chosen.dst
-        elif chosen.stack_op == StackOp.INC_AND_PUSH:
-            if top is None:
-                return False, total_weight, f"Error de pila en {tok['fila']}:{tok['col']}"
-            top.reg_count += 1
-            inherited_alive = top.alive_mask
-            stack.append(StackFrame(return_state=chosen.stack_arg, alive_mask=inherited_alive))
-            state = chosen.dst
-        elif chosen.stack_op == StackOp.POP:
-            if not stack:
-                return False, total_weight, f"Cierre inesperado en {tok['fila']}:{tok['col']}"
-            popped = stack.pop()
-            if stack:
-                stack[-1].alive_mask &= popped.alive_mask
-            state = popped.return_state
-        else:
-            state = chosen.dst
-
-        if chosen.consume:
-            idx += 1
-
-    ok = (state == dpda.accept_state and total_weight == 0)
-    detalle = "OK (conforme)" if ok else f"Violaciones ({total_weight}): " + " | ".join(violations)
-    return ok, total_weight, detalle

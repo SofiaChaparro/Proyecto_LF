@@ -1,9 +1,10 @@
 from typing import Any
 
-import compiler.dpda_builder as dpda_mod
-from compiler.dpda_builder import DPDABuilder, WeightedDPDA, minimize_dpda
-from compiler.lexer import analyze_lexical_phase
-from compiler.semantic import SchemaIR
+from compiler.f4_dpda.dpda_simulator import simulate_dpda
+from compiler.f4_dpda.dpda_builder import DPDABuilder, WeightedDPDA
+from compiler.f4_dpda.dpda_optimizer import minimize_dpda
+from compiler.f1_lexical.lexer import analyze_lexical_phase
+from compiler.f3_semantic.semantic import SchemaIR
 
 
 def _check_determinism(dpda: WeightedDPDA) -> bool:
@@ -114,7 +115,7 @@ def build_automaton_phase(root_ir: SchemaIR) -> tuple[WeightedDPDA, dict[str, An
 
 def _run_dpda_simulation(dpda: WeightedDPDA, tokens: list[dict]) -> tuple[bool, int, str]:
     """Ejecuta el simulador DPDA independientemente de si es función o método."""
-    res = dpda_mod.simulate_dpda(dpda, tokens)
+    res = simulate_dpda(dpda, tokens)
 
     return bool(res[0]), int(res[1]), str(res[2])
 
