@@ -5,6 +5,9 @@ import TabLexico from './TabLexico.vue'
 import TabSintactico from './TabSintactico.vue'
 import TabSemantico from './TabSemantico.vue'
 import TabPayload from './TabPayload.vue'
+import TabAutomaton from './TabAutomaton.vue'
+import TabPerformance from './TabPerformance.vue'
+import TabTestBench from './TabTestBench.vue'
 import { TAB_BACKEND_KEYS, TAB_IDS } from '../constants/tabs'
 import { useAnalysisStore } from '../stores/analysisStore'
 
@@ -35,6 +38,21 @@ const baseTabs = [
     id: TAB_IDS.PAYLOAD,
     label: 'Valida payload contra el esquema',
     component: TabPayload
+  },
+  {
+    id: TAB_IDS.AUTOMATON,
+    label: 'Visualización del autómata',
+    component: TabAutomaton
+  },
+  {
+    id: TAB_IDS.PERFORMANCE,
+    label: 'Comparación de rendimiento',
+    component: TabPerformance
+  },
+  {
+    id: TAB_IDS.TESTBENCH,
+    label: 'Banco de pruebas',
+    component: TabTestBench
   }
 ]
 
