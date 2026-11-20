@@ -32,15 +32,10 @@ def _infer_token_for_python_value(val: Any) -> str:
 
 
 class DPDABuilder:
-    def __init__(
-        self,
-        *,
-        _comb_counter: Optional[list[int]] = None,
-        _comb_depth: int = 0,
-    ):
+    def __init__(self):
         self._next_id = 0
-        self._comb_counter = _comb_counter if _comb_counter is not None else [0]
-        self._comb_depth = _comb_depth
+        self._comb_counter = 0
+        self._comb_depth = 0
         self.states: dict[int, str] = {}
         self.transitions: list[Transition] = []
         self.compiled_entries: dict[str, int] = {}
@@ -49,8 +44,8 @@ class DPDABuilder:
         self.skip_any_entry = self._build_skip_any_value()
 
     def _next_comb_id(self) -> int:
-        cid = self._comb_counter[0]
-        self._comb_counter[0] += 1
+        cid = self._comb_counter
+        self._comb_counter += 1
         return cid
 
     def _new_state(self, label: str) -> int:
@@ -111,6 +106,9 @@ class DPDABuilder:
         q_arr_after = self._new_state("SKIP_ARR_AFTER")
         q_arr_next = self._new_state("SKIP_ARR_NEXT")
 
+        self.skip_obj_first = q_obj_first
+        self.skip_arr_first = q_arr_first
+
         for tok in ("STRING", "NUMBER", "TRUE", "FALSE", "NULL"):
             self._add_trans(q_val, tok, stack_op=StackOp.POP)
 
@@ -137,9 +135,48 @@ class DPDABuilder:
 
         return q_val
 
+    def _compile_child_frame(self, child_ir: SchemaIR) -> int:
+        """Compila un sub-esquema aislado por PUSH/INC_AND_PUSH reiniciando profundidad de combinadores."""
+        saved_depth = self._comb_depth
+        self._comb_depth = 0
+        try:
+            return self.compile_node(child_ir)
+        finally:
+            self._comb_depth = saved_depth
+
+    def _prune_unreachable(self, q0: int) -> None:
+        reachable: set[int] = {q0, self.accept_state}
+        queue = [q0, self.accept_state]
+        while queue:
+            curr = queue.pop(0)
+            for t in self.transitions:
+                if t.src != curr:
+                    continue
+                if t.dst >= 0 and t.dst not in reachable:
+                    reachable.add(t.dst)
+                    queue.append(t.dst)
+                if t.stack_op in (StackOp.PUSH, StackOp.INC_AND_PUSH):
+                    ret_sid = (
+                        t.stack_arg
+                        if isinstance(t.stack_arg, int)
+                        else t.stack_arg.get("return_state")
+                        if isinstance(t.stack_arg, dict)
+                        else None
+                    )
+                    if isinstance(ret_sid, int) and ret_sid >= 0 and ret_sid not in reachable:
+                        reachable.add(ret_sid)
+                        queue.append(ret_sid)
+
+        self.states = {sid: lbl for sid, lbl in self.states.items() if sid in reachable}
+        self.transitions = [t for t in self.transitions if t.src in reachable]
+        self.compiled_entries = {
+            ptr: sid for ptr, sid in self.compiled_entries.items() if sid in reachable
+        }
+
     def build(self, root_ir: SchemaIR) -> WeightedDPDA:
         q0 = self.compile_node(root_ir)
         self._add_trans(self.accept_state, "EOF", self.accept_state)
+        self._prune_unreachable(q0)
         return WeightedDPDA(
             states=self.states,
             initial_state=q0,
@@ -148,15 +185,6 @@ class DPDABuilder:
             pointer_to_entry=dict(self.compiled_entries),
             compiled_dfas=list(self.compiled_dfas),
         )
-
-    def _compile_child_frame(self, child_ir: SchemaIR) -> int:
-        """Compila un sub-esquema separado por PUSH/INC_AND_PUSH con profundidad de combinador reiniciada."""
-        saved_depth = self._comb_depth
-        self._comb_depth = 0
-        try:
-            return self.compile_node(child_ir)
-        finally:
-            self._comb_depth = saved_depth
 
     def compile_node(self, ir: SchemaIR) -> int:
         if ir.ref_target is not None:
@@ -216,7 +244,13 @@ class DPDABuilder:
             inferred_tokens = {_infer_token_for_python_value(v) for v in enum_vals}
 
         if allowed is not None or inferred_tokens is not None:
-            return self._compile_primitive(ir, allowed, inferred_tokens)
+            return self._compile_primitive(
+                ir,
+                allowed,
+                inferred_tokens,
+                has_obj_structure=has_obj_structure,
+                has_arr_structure=has_arr_structure,
+            )
 
         has_str_constraints = (
             ir.tier_c.pattern is not None
@@ -243,9 +277,10 @@ class DPDABuilder:
         self.compiled_entries[ir.pointer] = self.skip_any_entry
         return self.skip_any_entry
 
-    def _compile_object(self, ir: SchemaIR) -> int:
+    def _compile_object(self, ir: SchemaIR, register_entry: bool = True) -> int:
         q_open = self._new_state(f"{ir.pointer}:OBJ_OPEN")
-        self.compiled_entries[ir.pointer] = q_open
+        if register_entry:
+            self.compiled_entries[ir.pointer] = q_open
 
         q_first_key = self._new_state(f"{ir.pointer}:OBJ_FIRST_KEY")
         q_next_key = self._new_state(f"{ir.pointer}:OBJ_NEXT_KEY")
@@ -314,9 +349,10 @@ class DPDABuilder:
 
         return q_open
 
-    def _compile_array(self, ir: SchemaIR) -> int:
+    def _compile_array(self, ir: SchemaIR, register_entry: bool = True) -> int:
         q_open = self._new_state(f"{ir.pointer}:ARR_OPEN")
-        self.compiled_entries[ir.pointer] = q_open
+        if register_entry:
+            self.compiled_entries[ir.pointer] = q_open
 
         q_first_item = self._new_state(f"{ir.pointer}:ARR_FIRST")
         q_next_item = self._new_state(f"{ir.pointer}:ARR_NEXT")
@@ -365,6 +401,9 @@ class DPDABuilder:
         ir: SchemaIR,
         allowed: Optional[set[str]],
         inferred_tokens: Optional[set[str]],
+        *,
+        has_obj_structure: bool = False,
+        has_arr_structure: bool = False,
     ) -> int:
         q_val = self._new_state(f"{ir.pointer}:VAL")
         self.compiled_entries[ir.pointer] = q_val
@@ -430,6 +469,20 @@ class DPDABuilder:
             preds = [Predicate("TYPE", "null", cost=1)] + common_value_preds("NULL")
             self._add_trans(q_val, "NULL", predicates=preds, stack_op=StackOp.POP)
 
+        if allow_tok({"object"}, "LBRACE"):
+            if has_obj_structure:
+                obj_dst = self._compile_object(ir, register_entry=False)
+                self._add_trans(q_val, "LBRACE", obj_dst, consume=False)
+            else:
+                self._add_trans(q_val, "LBRACE", self.skip_obj_first, consume=True)
+
+        if allow_tok({"array"}, "LBRACKET"):
+            if has_arr_structure:
+                arr_dst = self._compile_array(ir, register_entry=False)
+                self._add_trans(q_val, "LBRACKET", arr_dst, consume=False)
+            else:
+                self._add_trans(q_val, "LBRACKET", self.skip_arr_first, consume=True)
+
         return q_val
 
     # ==========================================================================
@@ -443,7 +496,6 @@ class DPDABuilder:
                 f"{MAX_COMBINATOR_DEPTH} (mitigación explosión de estados)"
             )
 
-        # Descomponer si el nodo mezcla múltiples combinadores o restricciones locales Tier A/B
         sub_combinators: list[SchemaIR] = []
         if ir.tier_c.all_of:
             sub_combinators.append(
@@ -526,24 +578,17 @@ class DPDABuilder:
 
         comb_id = self._next_comb_id()
 
-        sub_builders: list[DPDABuilder] = []
-        sub_entries: list[int] = []
-        sub_trans_map: list[dict[int, list[Transition]]] = []
+        # Compilar las ramas dentro del mismo DPDABuilder para compartir compiled_entries
+        # y cortar en O(1) cualquier ciclo recursivo ($ref).
+        self._comb_depth += 1
+        try:
+            sub_entries = [self.compile_node(b_ir) for b_ir in branches]
+        finally:
+            self._comb_depth -= 1
 
-        for b_ir in branches:
-            sb = DPDABuilder(
-                _comb_counter=self._comb_counter,
-                _comb_depth=self._comb_depth + 1,
-            )
-            entry = sb.compile_node(b_ir)
-            for dfa in sb.compiled_dfas:
-                self._register_dfa(dfa.pattern)
-            tmap: dict[int, list[Transition]] = {s: [] for s in sb.states}
-            for t in sb.transitions:
-                tmap[t.src].append(t)
-            sub_builders.append(sb)
-            sub_entries.append(entry)
-            sub_trans_map.append(tmap)
+        trans_by_src: dict[int, list[Transition]] = {}
+        for t in self.transitions:
+            trans_by_src.setdefault(t.src, []).append(t)
 
         DONE = -2
         k = len(branches)
@@ -571,10 +616,10 @@ class DPDABuilder:
             curr_depth = prod_state_depth[curr_tup]
 
             triggers: set[tuple[str, Optional[str]]] = set()
-            for i, s_i in enumerate(curr_tup):
+            for s_i in curr_tup:
                 if s_i == DONE:
                     continue
-                for t in sub_trans_map[i].get(s_i, []):
+                for t in trans_by_src.get(s_i, []):
                     triggers.add((t.token, t.key_match))
 
             for tok, km in sorted(triggers, key=lambda x: (x[0], x[1] or "")):
@@ -597,20 +642,19 @@ class DPDABuilder:
                         continue
 
                     chosen: Optional[Transition] = None
-                    for t in sub_trans_map[i].get(s_i, []):
+                    for t in trans_by_src.get(s_i, []):
                         if t.token == tok and t.key_match == km:
                             chosen = t
                             break
                     if chosen is None and km is not None:
-                        for t in sub_trans_map[i].get(s_i, []):
+                        for t in trans_by_src.get(s_i, []):
                             if t.token == tok and t.key_match is None:
                                 chosen = t
                                 break
 
                     if chosen is None:
                         kill_by_comb[comb_id] = kill_by_comb.get(comb_id, 0) | (1 << i)
-                        skip_entry = sub_builders[i].skip_any_entry
-                        for st in sub_trans_map[i].get(skip_entry, []):
+                        for st in trans_by_src.get(self.skip_any_entry, []):
                             if st.token == tok:
                                 chosen = st
                                 break
@@ -707,8 +751,6 @@ class DPDABuilder:
                 all_done = all(s == DONE for s in nxt_tup)
 
                 if all_done and any_pop:
-                    # Evaluar el veredicto del combinador solo al cerrar su valor raíz (curr_depth == 0),
-                    # nunca al cerrar propiedades escalares o subestructuras internas (curr_depth > 0).
                     if curr_depth == 0:
                         last_kill_here = kill_by_comb.get(comb_id, 0)
                         comb_preds.append(
@@ -728,7 +770,16 @@ class DPDABuilder:
                         kill_by_comb=kill_by_comb,
                     )
                 elif any_push:
-                    dst_sid = get_prod_state(nxt_tup, curr_depth + 1)
+                    # Si a lo sumo 1 rama activa no es skip_any_entry, delegar directamente
+                    # al sub-autómata destino evita envolver ciclos recursivos en tuplas infinitas.
+                    non_skip_dst = [s for s in nxt_tup if s not in (DONE, self.skip_any_entry)]
+                    if len(non_skip_dst) == 1:
+                        dst_sid = non_skip_dst[0]
+                    elif len(non_skip_dst) == 0:
+                        dst_sid = self.skip_any_entry
+                    else:
+                        dst_sid = get_prod_state(nxt_tup, curr_depth + 1)
+
                     ret_sid = get_prod_state(tuple(ret_states), curr_depth)
                     op = StackOp.INC_AND_PUSH if inc_count else StackOp.PUSH
                     arg = (

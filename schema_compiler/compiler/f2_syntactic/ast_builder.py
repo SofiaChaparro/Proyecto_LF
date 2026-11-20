@@ -1,6 +1,9 @@
 from dataclasses import dataclass
+import json
 from typing import Any
+
 from compiler.f2_syntactic.parser_ll1 import Nodo
+
 
 @dataclass
 class AstNode:
@@ -9,9 +12,18 @@ class AstNode:
     fila: int
     col: int
 
+
 class CstError(ValueError):
     """Error al convertir el CST a AST: nodo/token inesperado."""
     pass
+
+
+def _decode_json_string(lexema: str, fila: int, col: int) -> str:
+    try:
+        return json.loads(lexema, strict=False)
+    except json.JSONDecodeError as exc:
+        raise CstError(f"Cadena JSON mal formada en fila={fila}, col={col}: {exc}") from exc
+
 
 def cst_to_ast(nodo: Nodo) -> AstNode:
     if nodo.simbolo == 'J':
@@ -24,7 +36,7 @@ def cst_to_ast(nodo: Nodo) -> AstNode:
         td = hijo.token_data
         lex = td['lexema']
         if hijo.simbolo == 'STRING':
-            val = lex[1:-1]  # Quitar comillas externas (en Fase 3 decodificar escapes)
+            val = _decode_json_string(lex, td['fila'], td['col'])
             return AstNode('string', val, td['fila'], td['col'])
         elif hijo.simbolo == 'NUMBER':
             val = float(lex) if ('.' in lex or 'e' in lex.lower()) else int(lex)
@@ -34,9 +46,9 @@ def cst_to_ast(nodo: Nodo) -> AstNode:
         elif hijo.simbolo == 'NULL':
             return AstNode('null', None, td['fila'], td['col'])
         raise CstError(
-                    f"Token inesperado dentro de V: {hijo.simbolo!r} "
-                    f"(fila={td['fila']}, col={td['col']})"
-                )
+            f"Token inesperado dentro de V: {hijo.simbolo!r} "
+            f"(fila={td['fila']}, col={td['col']})"
+        )
 
     if nodo.simbolo == 'O':
         # O -> LBRACE M RBRACE
@@ -48,7 +60,7 @@ def cst_to_ast(nodo: Nodo) -> AstNode:
             while True:
                 p_node = curr_i.hijos[0]  # P -> STRING COLON V
                 key_td = p_node.hijos[0].token_data
-                key_str = key_td['lexema'][1:-1]
+                key_str = _decode_json_string(key_td['lexema'], key_td['fila'], key_td['col'])
                 val_ast = cst_to_ast(p_node.hijos[2])
                 props[key_str] = (key_td, val_ast)  # Guardamos fila/col de la clave y su AST
 
@@ -72,4 +84,5 @@ def cst_to_ast(nodo: Nodo) -> AstNode:
                     break
                 curr_u = u_opt.hijos[1]
         return AstNode('array', items, lbrack_td['fila'], lbrack_td['col'])
+
     raise CstError(f"Símbolo no manejado en CST: {nodo.simbolo!r}")

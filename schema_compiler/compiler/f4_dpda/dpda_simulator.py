@@ -24,13 +24,14 @@ class StackFrame:
     present_keys: set[str] = field(default_factory=set)
     # Registros aislados por ID de combinador: {comb_id: ...}
     comb_alive: dict[int, int] = field(default_factory=dict)
-    comb_branch_masks: dict[int, list[int]] = field(default_factory=dict)
+    share_comb_with_parent: bool = False
     # Soporte para uniqueItems en arreglos
     track_unique: bool = False
     seen_items: set[str] = field(default_factory=set)
     has_duplicate_item: bool = False
     is_tracked_item: bool = False
     item_tokens: list[tuple[str, Any]] = field(default_factory=list)
+    comb_branch_masks: dict[int, list[int]] = field(default_factory=dict)
 
     def get_alive(self, comb_id: int) -> int:
         return self.comb_alive.setdefault(comb_id, _FULL_BRANCH_MASK)
@@ -346,8 +347,18 @@ def simulate_dpda(dpda: WeightedDPDA, tokens: list[dict]) -> tuple[bool, int, st
                     f"Desbordamiento de pila en {tok['fila']}:{tok['col']}: "
                     f"profundidad de anidamiento excede el límite de {MAX_RUNTIME_STACK_DEPTH} niveles",
                 )
-            inherited_alive = dict(top.comb_alive) if top else {}
-            stack.append(StackFrame(return_state=chosen.stack_arg, comb_alive=inherited_alive))
+            is_intra_comb = (
+                ":PROD_" in dpda.states.get(chosen.src, "")
+                and ":PROD_" in dpda.states.get(chosen.dst, "")
+            )
+            inherited_alive = dict(top.comb_alive) if (top and is_intra_comb) else {}
+            stack.append(
+                StackFrame(
+                    return_state=chosen.stack_arg,
+                    comb_alive=inherited_alive,
+                    share_comb_with_parent=is_intra_comb,
+                )
+            )
             state = chosen.dst
 
         elif chosen.stack_op == StackOp.INC_AND_PUSH:
@@ -368,11 +379,16 @@ def simulate_dpda(dpda: WeightedDPDA, tokens: list[dict]) -> tuple[bool, int, st
                 ret_state = chosen.stack_arg
                 is_tracked = bool(top.track_unique)
 
-            inherited_alive = dict(top.comb_alive)
+            is_intra_comb = (
+                ":PROD_" in dpda.states.get(chosen.src, "")
+                and ":PROD_" in dpda.states.get(chosen.dst, "")
+            )
+            inherited_alive = dict(top.comb_alive) if is_intra_comb else {}
             stack.append(
                 StackFrame(
                     return_state=ret_state,
                     comb_alive=inherited_alive,
+                    share_comb_with_parent=is_intra_comb,
                     is_tracked_item=is_tracked,
                 )
             )
@@ -384,9 +400,10 @@ def simulate_dpda(dpda: WeightedDPDA, tokens: list[dict]) -> tuple[bool, int, st
             popped = stack.pop()
             if stack:
                 parent = stack[-1]
-                for cid, child_mask in popped.comb_alive.items():
-                    if cid in parent.comb_alive:
-                        parent.comb_alive[cid] &= child_mask
+                if popped.share_comb_with_parent:
+                    for cid, child_mask in popped.comb_alive.items():
+                        if cid in parent.comb_alive:
+                            parent.comb_alive[cid] &= child_mask
                 if popped.is_tracked_item:
                     canon_item = _canonicalize_token_stream(popped.item_tokens)
                     if canon_item in parent.seen_items:

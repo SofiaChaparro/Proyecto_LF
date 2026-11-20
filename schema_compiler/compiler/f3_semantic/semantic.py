@@ -122,9 +122,8 @@ def _canonical_json_key(val: Any) -> str:
 def _validate_regular_pattern(pattern: str, fila: int, col: int, pointer: str) -> None:
     """Verifica sintaxis regex, subconjunto regular y cotas anti-ReDoS usando el compilador AFD."""
     try:
-        re.compile(pattern)
         validate_regex_subset(pattern)
-    except (re.error, RegexCompilationError) as exc:
+    except RegexCompilationError as exc:
         raise SemanticError(
             f"Patrón regex inválido o fuera del lenguaje regular en 'pattern': {exc}",
             fila, col, pointer,
