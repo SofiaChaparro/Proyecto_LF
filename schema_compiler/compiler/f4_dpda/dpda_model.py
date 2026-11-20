@@ -8,7 +8,7 @@ FIRST_VALUE_TOKENS = ("LBRACE", "LBRACKET", "STRING", "NUMBER", "TRUE", "FALSE",
 
 # Límites de seguridad contra explosión de estados y desbordamiento de pila
 MAX_BRANCHES = 8
-MAX_COMBINATOR_DEPTH = 4
+MAX_COMBINATOR_DEPTH = 8
 MAX_DPDA_STATES = 4096
 MAX_RUNTIME_STACK_DEPTH = 512
 

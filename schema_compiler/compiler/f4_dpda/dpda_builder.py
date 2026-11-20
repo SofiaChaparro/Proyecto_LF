@@ -149,6 +149,15 @@ class DPDABuilder:
             compiled_dfas=list(self.compiled_dfas),
         )
 
+    def _compile_child_frame(self, child_ir: SchemaIR) -> int:
+        """Compila un sub-esquema separado por PUSH/INC_AND_PUSH con profundidad de combinador reiniciada."""
+        saved_depth = self._comb_depth
+        self._comb_depth = 0
+        try:
+            return self.compile_node(child_ir)
+        finally:
+            self._comb_depth = saved_depth
+
     def compile_node(self, ir: SchemaIR) -> int:
         if ir.ref_target is not None:
             return self.compile_node(ir.ref_target)
@@ -266,7 +275,7 @@ class DPDABuilder:
         self._add_trans(q_after_val, "COMMA", q_next_key)
 
         for prop_name, prop_ir in ir.tier_a.properties.items():
-            prop_entry = self.compile_node(prop_ir)
+            prop_entry = self._compile_child_frame(prop_ir)
             q_colon = self._new_state(f"{ir.pointer}:COLON_{prop_name}")
 
             bit = ir.tier_b.required_mask_map.get(prop_name, 0)
@@ -285,7 +294,7 @@ class DPDABuilder:
         q_colon_extra = self._new_state(f"{ir.pointer}:COLON_EXTRA")
         extra_weight = 1 if add_props is False else 0
         extra_entry = (
-            self.compile_node(add_props)
+            self._compile_child_frame(add_props)
             if isinstance(add_props, SchemaIR)
             else self.skip_any_entry
         )
@@ -314,7 +323,7 @@ class DPDABuilder:
         q_after_item = self._new_state(f"{ir.pointer}:ARR_AFTER")
 
         item_entry = (
-            self.compile_node(ir.tier_a.items)
+            self._compile_child_frame(ir.tier_a.items)
             if ir.tier_a.items is not None
             else self.skip_any_entry
         )
