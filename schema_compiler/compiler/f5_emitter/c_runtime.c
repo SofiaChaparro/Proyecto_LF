@@ -862,8 +862,12 @@ static void dpda_step(dpda_ctx_t *ctx, dpda_token_t *tok) {
         for (j = 0; j < (int)chosen->pred_len; j++) {
             const dpda_pred_t *p = &dpda_predicates[chosen->pred_offset + j];
             if (dpda_eval_pred(ctx, p, tok, top)) {
-                ctx->weight += p->violation_weight ? p->violation_weight : 1;
-                dpda_record_violation(ctx, tok, ctx->tmp_msg);
+                if (top != NULL && p->comb_id >= 0 && p->branch_idx >= 0) {
+                    dpda_frame_kill(top, p->comb_id, p->branch_idx);
+                } else {
+                    ctx->weight += p->violation_weight ? p->violation_weight : 1;
+                    dpda_record_violation(ctx, tok, ctx->tmp_msg);
+                }
             }
         }
         if (chosen->consume) {

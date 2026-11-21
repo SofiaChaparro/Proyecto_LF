@@ -145,8 +145,25 @@ class DPDABuilder:
             self._comb_depth = saved_depth
 
     def _prune_unreachable(self, q0: int) -> None:
+        import re
+
         reachable: set[int] = {q0, self.accept_state}
         queue = [q0, self.accept_state]
+
+        # Estados embebidos en tuplas de productos combinadores (p.ej. PROD_ALL_OF#0(9, 24)).
+        # No son destinos directos de transiciones, pero deben conservarse porque
+        # sus transiciones se usan para generar las transiciones del producto.
+        for sid, lbl in self.states.items():
+            match = re.search(r"\(([\d,\s]+)\)", lbl)
+            if match:
+                for part in match.group(1).split(","):
+                    part = part.strip()
+                    if part.isdigit():
+                        st = int(part)
+                        if st not in reachable:
+                            reachable.add(st)
+                            queue.append(st)
+
         while queue:
             curr = queue.pop(0)
             for t in self.transitions:
@@ -323,6 +340,22 @@ class DPDABuilder:
 
             self._add_trans(
                 q_colon, "COLON", prop_entry, stack_op=StackOp.PUSH, stack_arg=q_after_val
+            )
+
+        # Propiedades obligatorias declaradas solo en `required` (sin `properties`):
+        # se reconocen como claves y se valida su valor con skip_any_entry.
+        for prop_name in ir.tier_b.required_mask_map:
+            if prop_name in ir.tier_a.properties:
+                continue
+            bit = ir.tier_b.required_mask_map.get(prop_name, 0)
+            op = StackOp.UPDATE_MASK if bit > 0 else StackOp.RECORD_KEY
+            q_colon = self._new_state(f"{ir.pointer}:COLON_{prop_name}")
+            for key_state in (q_first_key, q_next_key):
+                self._add_trans(
+                    key_state, "STRING", q_colon, key_match=prop_name, stack_op=op, stack_arg=bit
+                )
+            self._add_trans(
+                q_colon, "COLON", self.skip_any_entry, stack_op=StackOp.PUSH, stack_arg=q_after_val
             )
 
         add_props = ir.tier_a.additional_properties

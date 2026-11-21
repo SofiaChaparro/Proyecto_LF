@@ -911,12 +911,22 @@ impl Validator {
             for j in 0..t.pred_len as usize {
                 let p = &PREDICATES[t.pred_offset as usize + j];
                 if let Err(msg) = self.eval_pred(p, tok, top_idx) {
-                    self.weight += if p.violation_weight > 0 {
-                        p.violation_weight as u64
+                    if p.comb_id >= 0
+                        && (p.comb_id as usize) < COMB_SLOTS
+                        && p.branch_idx >= 0
+                        && p.branch_idx < 8
+                    {
+                        if let Some(idx) = top_idx {
+                            self.frame_kill(idx, p.comb_id as i32, p.branch_idx as i32);
+                        }
                     } else {
-                        1
-                    };
-                    self.record_violation(tok, &msg);
+                        self.weight += if p.violation_weight > 0 {
+                            p.violation_weight as u64
+                        } else {
+                            1
+                        };
+                        self.record_violation(tok, &msg);
+                    }
                 }
             }
             if t.consume {
