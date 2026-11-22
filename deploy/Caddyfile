@@ -1,0 +1,16 @@
+# Caddy: certificado HTTPS automático y reparto de rutas. Los WebSocket (/ws/*) pasan sin configuración extra.
+{$DOMAIN} {
+	encode gzip
+
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	handle /ws/* {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		reverse_proxy frontend:80
+	}
+}

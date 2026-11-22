@@ -1,0 +1,45 @@
+# Producción en una sola máquina (EC2): backend + frontend detrás de Caddy, que obtiene el certificado HTTPS solo.
+#
+#   1) crear deploy/.env con:  DOMAIN=mi-dominio.com      (o  IP-con-guiones.sslip.io, ver docs/despliegue_aws.md)
+#   2) docker compose -f docker-compose.prod.yml --env-file deploy/.env up -d --build
+#
+# Solo Caddy publica puertos (80 y 443). El frontend y el API salen por el mismo dominio, así que no hay CORS.
+services:
+  backend:
+    build: ./schema_compiler
+    env_file: ./schema_compiler/.env          # MONGODB_URI y MONGODB_DB_NAME (no se sube a git)
+    environment:
+      CORS_ORIGINS: https://${DOMAIN}
+      WEB_CONCURRENCY: "2"
+    expose:
+      - "8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: https://${DOMAIN}
+    expose:
+      - "80"
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - backend
+      - frontend
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:
