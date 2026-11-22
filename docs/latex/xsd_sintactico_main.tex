@@ -1,0 +1,25 @@
+% Documento mínimo para compilar solo el análisis sintáctico de XML (xsd_sintactico.tex).
+% Compilar con:  pdflatex xsd_sintactico_main.tex   (dos veces)
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,array,graphicx}
+\usepackage{tikz}
+
+% En español, babel activa «<<» y «>>» como comillas; se desactivan para escribir etiquetas XML.
+\AtBeginDocument{\shorthandoff{<>}}
+
+\begin{document}
+
+\title{An\'alisis sint\'actico de XML}
+\author{\IEEEauthorblockN{Autores}}
+\maketitle
+
+\section{Resultados}
+\subsection{An\'alisis sint\'actico}
+\input{xsd_sintactico.tex}
+
+\end{document}

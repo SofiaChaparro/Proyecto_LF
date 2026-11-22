@@ -21,6 +21,7 @@ const state = reactive({
   mode: 'json',
   schemaText: DEFAULT_SCHEMA,
   analyzedSchemaText: '',
+  lastPayloadText: '',
   unlockedTabs: [...INITIAL_UNLOCKED_TABS],
   analysisData: null,
   isLoading: false,

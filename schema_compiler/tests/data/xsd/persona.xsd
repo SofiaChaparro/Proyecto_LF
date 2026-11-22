@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:annotation><xs:documentation>Esquema de personas</xs:documentation></xs:annotation>
+  <xs:simpleType name="Edad">
+    <xs:restriction base="xs:integer">
+      <xs:minInclusive value="0"/>
+      <xs:maxInclusive value="120"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Codigo">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[A-Z]{3}-[0-9]{3}"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:complexType name="Persona">
+    <xs:sequence>
+      <xs:element name="nombre" type="xs:string"/>
+      <xs:element name="edad" type="Edad"/>
+      <xs:element name="telefono" type="xs:string" minOccurs="0" maxOccurs="3"/>
+      <xs:element name="hijo" type="Persona" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+    <xs:attribute name="id" type="Codigo" use="required"/>
+    <xs:attribute name="activo" type="xs:boolean"/>
+  </xs:complexType>
+  <xs:element name="persona" type="Persona"/>
+</xs:schema>

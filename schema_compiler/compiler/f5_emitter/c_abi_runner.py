@@ -10,6 +10,7 @@ from __future__ import annotations
 import ctypes
 import hashlib
 import os
+import shutil
 import subprocess
 import threading
 import time
@@ -24,6 +25,22 @@ _CACHE_DIR = Path(os.environ.get("DPDA_C_CACHE_DIR", "/tmp/opencode/dpda_c_cache
 _CC = os.environ.get("CC", "gcc")
 _COMPILE_FLAGS = ["-std=c99", "-O2", "-fPIC", "-shared", "-D_POSIX_C_SOURCE=200809L"]
 _ABI_VERSION = 1
+_DLL_DIR_HANDLE = None
+
+
+def _registrar_directorio_dll_windows() -> None:
+    """En Windows, Python no busca las DLL dependientes en PATH (3.8+).
+
+    El .so generado por MinGW/MSYS2 depende de DLL del propio toolchain (p. ej.
+    libwinpthread-1.dll), así que se registra la carpeta del compilador antes de
+    cargarlo. En Linux/macOS no hace nada.
+    """
+    global _DLL_DIR_HANDLE
+    if os.name != "nt" or _DLL_DIR_HANDLE is not None:
+        return
+    cc_path = shutil.which(_CC)
+    if cc_path:
+        _DLL_DIR_HANDLE = os.add_dll_directory(str(Path(cc_path).resolve().parent))
 
 
 class CCompilationError(RuntimeError):
@@ -220,6 +237,7 @@ class CValidationHandle:
             source, verify_zero_heap=verify_zero_heap
         )
         self._lock = threading.Lock()
+        _registrar_directorio_dll_windows()
         self._lib = ctypes.CDLL(str(self.so_path))
         self._lib.dpda_abi_version.argtypes = []
         self._lib.dpda_abi_version.restype = ctypes.c_uint32

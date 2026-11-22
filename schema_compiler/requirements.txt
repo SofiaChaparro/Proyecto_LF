@@ -4,3 +4,7 @@ pydantic>=2.9.0
 pymongo[srv]
 python-dotenv
 certifi
+
+# Baseline DOM de la comparacion de rendimiento (opcional)
+jsonschema
+xmlschema

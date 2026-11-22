@@ -1,0 +1,163 @@
+% =====================================================================================
+%  IV-B  ANÁLISIS SINTÁCTICO  --  versión XML (esquemas XSD y payloads XML)
+%  Misma estructura que la de JSON: 1) GLC, 2) parser LL(1), tabla Nullable/First/Follow,
+%  árbol de derivación y derivación paso a paso. Se agrega 3) AST (opcional).
+%
+%  Paquetes necesarios: amsmath, booktabs, array, graphicx, tikz  (más babel spanish).
+%  Si en su documento «\tok» ya existe, se usa el suyo.
+% =====================================================================================
+\providecommand{\tok}[1]{\texttt{\detokenize{#1}}}
+
+\subsubsection{Gram\'atica Libre de Contexto (GLC) para XML}
+Se describe la gram\'atica por medio de la notaci\'on EBNF a partir de los tokens emitidos por
+el AFD de XML, para formar documentos v\'alidos a partir de los tokens generados por el lexer.
+Los comentarios y los espacios en blanco no aparecen porque el parser los descarta.
+
+\begingroup\footnotesize
+\begin{verbatim}
+document  = { PI } element { PI } ;
+element   = LT NAME { attribute }
+            ( SLASH_GT
+            | GT { content } LT_SLASH NAME GT ) ;
+attribute = NAME EQ STRING ;
+content   = TEXT | element | PI ;
+\end{verbatim}
+\endgroup
+
+La gram\'atica rechaza estructuras inv\'alidas como etiquetas sin cerrar, atributos sin valor o
+un segundo elemento ra\'iz, al exigir expl\'icitamente un \'unico \texttt{element} entre el
+pr\'ologo y el ep\'ilogo. Que el nombre de la etiqueta de cierre coincida con el de la de
+apertura no se puede expresar en una gram\'atica libre de contexto; esa comprobaci\'on se hace
+al construir el AST (ver el \'item 3).
+
+\subsubsection{Parser descendente LL(1) del esquema}
+La gram\'atica resultante de la eliminaci\'on de la repetici\'on \texttt{\{ \}} mediante
+recursividad por la derecha, estructurada de forma que cada producci\'on $A\to\beta$ se
+represente directamente como una lista en el c\'odigo del analizador, se define as\'i:
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}l@{\;}c@{\;}l@{}}
+$D$               & $\to$  & $\mathit{PROLOG}\ E\ \mathit{EPILOG}$ \\
+$\mathit{PROLOG}$ & $\to$  & \tok{PI}\ $\mathit{PROLOG}\ \mid\ \varepsilon$ \\
+$\mathit{EPILOG}$ & $\to$  & \tok{PI}\ $\mathit{EPILOG}\ \mid\ \varepsilon$ \\
+$E$               & $\to$  & \tok{LT}\ \tok{NAME}\ $\mathit{ATTRS}\ \mathit{TAIL}$ \\
+$\mathit{ATTRS}$  & $\to$  & $\mathit{ATTR}\ \mathit{ATTRS}\ \mid\ \varepsilon$ \\
+$\mathit{ATTR}$   & $\to$  & \tok{NAME}\ \tok{EQ}\ \tok{STRING} \\
+$\mathit{TAIL}$   & $\to$  & \tok{SLASH_GT} \\
+                  & $\mid$ & \tok{GT}\ $\mathit{CONTENT}$\ \tok{LT_SLASH}\ \tok{NAME}\ \tok{GT} \\
+$\mathit{CONTENT}$& $\to$  & \tok{TEXT}\ $\mathit{CONTENT}\ \mid\ E\ \mathit{CONTENT}$ \\
+                  & $\mid$ & \tok{PI}\ $\mathit{CONTENT}\ \mid\ \varepsilon$ \\
+\end{tabular}
+\end{center}
+
+A partir de esta GLC se calcularon los conjuntos de terminales Nullable, First y Follow para
+cada no terminal (Tabla~\ref{tab:xml-first-follow}). Los First de las alternativas de un mismo
+no terminal son disjuntos y, en los anulables, tambi\'en disjuntos de su Follow; por eso la
+gram\'atica es LL(1) y la tabla de an\'alisis no tiene conflictos.
+
+\begin{table}[t]
+\centering
+\caption{Conjuntos Nullable, First y Follow de la gram\'atica de XML.}
+\label{tab:xml-first-follow}
+\scriptsize
+\begin{tabular}{@{}p{1.25cm}p{0.95cm}p{2.15cm}p{3.5cm}@{}}
+\toprule
+No terminal & Nullable & First & Follow \\
+\midrule
+$D$ & $\times$ & \tok{PI}, \tok{LT} & \$ \\
+PROLOG & $\checkmark$ & \tok{PI} & \tok{LT} \\
+EPILOG & $\checkmark$ & \tok{PI} & \$ \\
+$E$ & $\times$ & \tok{LT} & \$, \tok{LT}, \tok{LT_SLASH}, \tok{PI}, \tok{TEXT} \\
+ATTRS & $\checkmark$ & \tok{NAME} & \tok{GT}, \tok{SLASH_GT} \\
+ATTR & $\times$ & \tok{NAME} & \tok{GT}, \tok{NAME}, \tok{SLASH_GT} \\
+TAIL & $\times$ & \tok{GT}, \tok{SLASH_GT} & \$, \tok{LT}, \tok{LT_SLASH}, \tok{PI}, \tok{TEXT} \\
+CONTENT & $\checkmark$ & \tok{LT}, \tok{PI}, \tok{TEXT} & \tok{LT_SLASH} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\resizebox{0.78\textwidth}{!}{%
+\begin{tikzpicture}[
+  every node/.style={font=\footnotesize\ttfamily, inner sep=1.5pt},
+  edge from parent/.style={draw, thin},
+  level distance=9mm,
+  level 1/.style={sibling distance=62mm},
+  level 2/.style={sibling distance=26mm},
+  level 3/.style={sibling distance=15mm},
+  level 4/.style={sibling distance=15mm}]
+\node {D}
+  child { node {PROLOG} child { node {$\varepsilon$} } }
+  child { node {E}
+    child { node {LT} }
+    child { node {NAME} }
+    child { node {ATTRS} child { node {$\varepsilon$} } }
+    child { node {TAIL}
+      child { node {GT} }
+      child { node {CONTENT}
+        child { node {TEXT} }
+        child { node {CONTENT} child { node {$\varepsilon$} } }
+      }
+      child { node {LT\_SLASH} }
+      child { node {NAME} }
+      child { node {GT} }
+    }
+  }
+  child { node {EPILOG} child { node {$\varepsilon$} } };
+\end{tikzpicture}}
+\caption{\'Arbol de derivaci\'on para la cadena de tokens \tok{LT} \tok{NAME} \tok{GT}
+\tok{TEXT} \tok{LT_SLASH} \tok{NAME} \tok{GT}, que corresponde a \texttt{<a>x</a>}.}
+\label{fig:xml-derivacion}
+\end{figure*}
+
+Para ilustrar la aplicaci\'on de la gram\'atica, cons\'iderese la cadena de tokens
+\tok{LT} \tok{NAME} \tok{GT} \tok{TEXT} \tok{LT_SLASH} \tok{NAME} \tok{GT}, correspondiente a
+un elemento \texttt{<a>x</a>} con texto. El \'arbol de derivaci\'on
+(Figura~\ref{fig:xml-derivacion}) se construye descendiendo desde el s\'imbolo inicial $D$:
+\begin{enumerate}
+\item $D \to \mathit{PROLOG}\ E\ \mathit{EPILOG}$, y $\mathit{PROLOG}\to\varepsilon$, porque
+el token de anticipo \tok{LT} pertenece a Follow(PROLOG).
+\item $E \to$ \tok{LT} \tok{NAME} $\mathit{ATTRS}\ \mathit{TAIL}$, lo que consume \tok{LT} y
+\tok{NAME}.
+\item $\mathit{ATTRS}\to\varepsilon$, ya que el anticipo es \tok{GT} y no hay m\'as atributos.
+\item $\mathit{TAIL}\to$ \tok{GT} $\mathit{CONTENT}$ \tok{LT_SLASH} \tok{NAME} \tok{GT}, porque
+el elemento no se cierra con \tok{SLASH_GT}.
+\item $\mathit{CONTENT}\to$ \tok{TEXT} $\mathit{CONTENT}$, que consume el texto, y despu\'es
+$\mathit{CONTENT}\to\varepsilon$, ya que el anticipo es \tok{LT_SLASH}.
+\item Se consumen \tok{LT_SLASH}, \tok{NAME} y \tok{GT}, y finalmente
+$\mathit{EPILOG}\to\varepsilon$ al llegar al fin de la entrada.
+\end{enumerate}
+El parser es predictivo con pila expl\'icita y nunca retrocede. Para el esquema de la
+Fig.~2, que produce 49 tokens significativos (66 contando los espacios), el an\'alisis
+requiere 93 pasos entre derivaciones y coincidencias.
+
+\subsubsection{\'Arbol de sintaxis abstracta (AST) del esquema XSD}
+El \'arbol de derivaci\'on conserva todos los s\'imbolos de la gram\'atica. El AST se obtiene
+qued\'andose con tres tipos de nodo: elemento (nombre, atributos, hijos y posici\'on), atributo
+(nombre y valor, ya sin comillas ni entidades) y texto. Durante esta conversi\'on se aplican las
+dos comprobaciones que la GLC no puede expresar: que la etiqueta de cierre coincida con la de
+apertura y que un elemento no repita un atributo. Las instrucciones de proceso y los
+comentarios no son contenido del elemento y no entran al AST. La
+Figura~\ref{fig:xsd-ast} muestra el AST del esquema de la Fig.~2.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  level distance=9mm,
+  every node/.style={draw, rounded corners=1pt, inner sep=2pt, font=\scriptsize\ttfamily, align=center},
+  level 4/.style={sibling distance=38mm}]
+\node {xs:schema\\xmlns:xs=...}
+  child { node {xs:element\\name=estudiante}
+    child { node {xs:complexType}
+      child { node {xs:sequence}
+        child { node {xs:element\\name=nombre\\type=xs:string} }
+        child { node {xs:element\\name=edad\\type=xs:nonNegativeInteger} }
+      }
+    }
+  };
+\end{tikzpicture}
+\caption{AST del esquema XSD de la Fig.~2.}
+\label{fig:xsd-ast}
+\end{figure}

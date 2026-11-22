@@ -1,0 +1,25 @@
+# Prueba local de todo el sistema como se desplegaría:
+#   docker compose up --build
+# Frontend: http://localhost:8080   Backend: http://localhost:8000/api/health
+# El backend lee MONGODB_URI y MONGODB_DB_NAME de schema_compiler/.env (no se sube al repositorio).
+services:
+  backend:
+    build: ./schema_compiler
+    env_file: ./schema_compiler/.env
+    environment:
+      CORS_ORIGINS: http://localhost:8080
+      WEB_CONCURRENCY: "2"
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8000
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+    restart: unless-stopped

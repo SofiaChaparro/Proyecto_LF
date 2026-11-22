@@ -1,0 +1,30 @@
+VALIDO simple
+<?xml version="1.0"?>
+<persona id="ABC-123" activo="true">
+  <nombre>Ana</nombre>
+  <edad>30</edad>
+  <telefono>555</telefono>
+  <telefono>556</telefono>
+</persona>
+=====
+VALIDO recursivo
+<persona id="ABC-123"><nombre>Ana</nombre><edad>60</edad>
+  <hijo id="XYZ-999"><nombre>Luis</nombre><edad>30</edad>
+     <hijo id="QQQ-000"><nombre>Eva</nombre><edad>3</edad></hijo>
+  </hijo>
+</persona>
+=====
+INVALIDO edad fuera de rango
+<persona id="ABC-123"><nombre>Ana</nombre><edad>130</edad></persona>
+=====
+INVALIDO pattern id
+<persona id="abc"><nombre>Ana</nombre><edad>30</edad></persona>
+=====
+INVALIDO lexico
+<persona id="ABC-123"><nombre>Ana</nombre><edad $>30</edad></persona>
+=====
+INVALIDO orden de elementos
+<persona id="ABC-123"><edad>30</edad><nombre>Ana</nombre></persona>
+=====
+INVALIDO atributo no declarado
+<persona id="ABC-123" foo="1"><nombre>Ana</nombre><edad>30</edad></persona>

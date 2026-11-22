@@ -135,6 +135,24 @@ const counts = computed(() => ({
     <p v-if="progress" class="progress">{{ progress }}</p>
     <p class="meta">Casos cargados: {{ cases.length }}</p>
 
+    <table v-if="cases.length > 0" class="table">
+      <caption class="caption">Casos cargados</caption>
+      <thead>
+        <tr><th>Caso</th><th>Nombre</th><th>Cat.</th><th>Tipo</th><th>Formato</th><th>Válido esperado</th><th>Etapa esperada</th></tr>
+      </thead>
+      <tbody>
+        <tr v-for="c in cases" :key="`${c.schema_slug}/${c.slug}`">
+          <td>{{ c.slug }}</td>
+          <td>{{ c.name }}</td>
+          <td>{{ c.category }}</td>
+          <td>{{ c.kind }}</td>
+          <td>{{ c.format }}</td>
+          <td>{{ c.expected_valid }}</td>
+          <td>{{ c.expected_stage }}</td>
+        </tr>
+      </tbody>
+    </table>
+
     <div v-if="summary" class="counts">
       <span>Total {{ counts.total }}</span>
       <span>Passed {{ counts.passed }}</span>
@@ -182,6 +200,7 @@ const counts = computed(() => ({
 .counts { display:flex; flex-wrap:wrap; gap:12px; font-size:.78rem; color:#334155; }
 .table { width:100%; border-collapse:collapse; font-family:monospace; font-size:.7rem; }
 .table th,.table td { border:1px solid #e2e8f0; padding:6px 8px; }
+.caption { text-align:left; font-family:inherit; font-size:.78rem; font-weight:600; color:#334155; padding-bottom:6px; }
 .status { padding:2px 6px; border-radius:4px; font-size:.65rem; }
 .status--passed { background:#ecfdf5; color:#047857; }
 .status--failed { background:#fef2f2; color:#991b1b; }

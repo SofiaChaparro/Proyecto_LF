@@ -92,12 +92,14 @@ class AnalyzeResponse(BaseModel):
 
 
 class CompileRequest(BaseModel):
+    mode: Literal["json", "xsd"] = "json"
     schema_text: Optional[str] = Field(default=None, min_length=1)
     schema_slug: Optional[str] = Field(default=None, min_length=2)
     backend: Literal["c", "rust", "python", "all"] = "c"
 
 
 class NativeValidateRequest(BaseModel):
+    mode: Literal["json", "xsd"] = "json"
     schema_text: Optional[str] = Field(default=None, min_length=1)
     schema_slug: Optional[str] = Field(default=None, min_length=2)
     payload_text: str = Field(..., min_length=1)
@@ -109,6 +111,7 @@ class NativeValidateRequest(BaseModel):
 
 
 class StreamValidateRequest(BaseModel):
+    mode: Literal["json", "xsd"] = "json"
     schema_text: Optional[str] = Field(default=None, min_length=1)
     schema_slug: Optional[str] = Field(default=None, min_length=2)
     payload_text: str = Field(..., min_length=1)
@@ -117,6 +120,7 @@ class StreamValidateRequest(BaseModel):
 
 
 class GenerateCodeRequest(BaseModel):
+    mode: Literal["json", "xsd"] = "json"
     schema_text: Optional[str] = Field(default=None, min_length=1)
     schema_slug: Optional[str] = Field(default=None, min_length=2)
     target: Literal["c", "rust"] = "c"
@@ -124,6 +128,8 @@ class GenerateCodeRequest(BaseModel):
 
 
 class GeneratePayloadsRequest(BaseModel):
+    # `mode` ya significa modo de generación (valid|invalid|mixed); el formato del esquema va aparte.
+    schema_format: Literal["json", "xsd"] = "json"
     schema_text: Optional[str] = Field(default=None, min_length=1)
     schema_slug: Optional[str] = Field(default=None, min_length=2)
     count: int = Field(default=10, ge=1, le=200)
@@ -133,6 +139,7 @@ class GeneratePayloadsRequest(BaseModel):
 
 
 class AutomatonRequest(BaseModel):
+    mode: Literal["json", "xsd"] = "json"
     schema_text: Optional[str] = Field(default=None, min_length=1)
     schema_slug: Optional[str] = Field(default=None, min_length=2)
     include_lowered_tables: bool = False
@@ -162,6 +169,7 @@ class PumpRequest(BaseModel):
 
 
 class CompareRequest(BaseModel):
+    mode: Literal["json", "xsd"] = "json"
     schema_text: Optional[str] = Field(default=None, min_length=1)
     schema_slug: Optional[str] = Field(default=None, min_length=2)
     payload_text: str = Field(..., min_length=1)

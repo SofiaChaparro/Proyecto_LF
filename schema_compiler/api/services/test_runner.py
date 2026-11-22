@@ -35,6 +35,7 @@ from api.repositories.case_repo import (
 from api.services.compiler import (
     CompiledSchema,
     SchemaCompilationError,
+    compile_schema,
     compile_schema_text,
     compile_summary,
     validate_baseline,
@@ -61,8 +62,8 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _compile(schema_text: str) -> CompiledSchema:
-    return compile_schema_text(schema_text)
+def _compile(schema_text: str, mode: str = "json"):
+    return compile_schema(schema_text, mode)
 
 
 def _schema_text_for(schema_slug: str) -> tuple[str, dict[str, Any]]:
@@ -181,15 +182,7 @@ def run_case(
             stage="semantic",
             progress=progress,
         )
-    if schema_doc.get("format") == "xsd":
-        return _persist_unsupported(
-            case,
-            chosen_backend,
-            run_id,
-            started,
-            "Esquema XSD: el backend DPDA JSON no aplica; se documenta como no soportado.",
-            progress=progress,
-        )
+    schema_format = schema_doc.get("format", "json")
     if case.get("expected_stage") == "unsupported":
         return _persist_unsupported(
             case,
@@ -200,7 +193,7 @@ def run_case(
             progress=progress,
         )
     try:
-        compiled = _compile(schema_text)
+        compiled = _compile(schema_text, schema_format)
     except SchemaCompilationError as exc:
         return _persist_error(
             case,
@@ -597,9 +590,10 @@ def compare_backends(
     payload_text: str,
     chunk_size: int = 8192,
     max_stack: int = 512,
+    mode: str = "json",
 ) -> dict[str, Any]:
     """Compara C, Rust, Python streaming y baseline DOM sobre el mismo payload."""
-    compiled = _compile(schema_text)
+    compiled = _compile(schema_text, mode)
     same_payload = payload_text.encode("utf-8")
     native_c = validate_native(
         compiled,
@@ -644,8 +638,27 @@ def compare_backends(
         "comparison": comparison,
         "honesty": {
             "same_payload_bytes": len(same_payload),
-            "dpda_subset": "El DPDA cubre el subconjunto declarado; el baseline DOM valida JSON Schema completo.",
-            "unsupported_constructs": "anyOf/oneOf/pattern/uniqueItems tienen soporte parcial declarado en el DPDA.",
+            "dpda_subset": (
+                "El DPDA cubre el subconjunto de XSD declarado; el baseline DOM (xmlschema) valida XML Schema completo."
+                if mode == "xsd"
+                else "El DPDA cubre el subconjunto declarado; el baseline DOM valida JSON Schema completo."
+            ),
+            **(
+                {
+                    "namespaces": (
+                        "El DPDA compara nombres locales; el baseline xmlschema respeta el targetNamespace, "
+                        "así que un esquema con targetNamespace rechaza payloads sin espacio de nombres."
+                    ),
+                    "baseline_scope": "Se mide parsear el XML y validarlo; la compilación del esquema XSD no se incluye.",
+                }
+                if mode == "xsd"
+                else {}
+            ),
+            "unsupported_constructs": (
+                "extension, simpleContent, mixed, union, list, group, attributeGroup, xs:any y xs:unique/key no están soportados."
+                if mode == "xsd"
+                else "anyOf/oneOf/pattern/uniqueItems tienen soporte parcial declarado en el DPDA."
+            ),
             "native_memory": "El backend C no asigna memoria dinámica; no se reporta RSS pico como si fuera medido.",
             "rust": "Si rustc no está disponible, el resultado se marca unsupported.",
         },

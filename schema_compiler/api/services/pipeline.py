@@ -16,6 +16,7 @@ from compiler.f4_dpda.dpda_builder import WeightedDPDA
 from compiler.f1_lexical.lexer import analyze_lexical_phase
 from compiler.f3_semantic.semantic_report import analyze_semantic_phase
 from compiler.f2_syntactic.syntatic_report import analyze_syntactic_phase
+from api.services.pipeline_xsd import run_compilation_pipeline_xsd, validate_payload_pipeline_xsd
 
 
 @lru_cache(maxsize=32)
@@ -37,14 +38,7 @@ def _compile_cached_dpda(schema_text: str) -> WeightedDPDA:
 
 def run_compilation_pipeline(req: AnalyzeRequest) -> AnalyzeResponse:
     if req.mode == "xsd":
-        return AnalyzeResponse(
-            success=False,
-            unlocked_tabs=["esquema"],
-            error=PhaseError(
-                phase="lexical",
-                message="El modo XSD se conectará en una iteración posterior. Usa modo JSON.",
-            ),
-        )
+        return run_compilation_pipeline_xsd(req)
 
     # --- FASE 1: ANÁLISIS LÉXICO ---
     raw_lex = analyze_lexical_phase(req.schema_text, preview_limit=20)
@@ -121,6 +115,9 @@ def run_compilation_pipeline(req: AnalyzeRequest) -> AnalyzeResponse:
 
 
 def validate_payload_pipeline(req: PayloadValidateRequest) -> PayloadValidateResponse:
+    if req.mode == "xsd":
+        return validate_payload_pipeline_xsd(req)
+
     try:
         dpda_min = _compile_cached_dpda(req.schema_text)
     except ValueError as exc:

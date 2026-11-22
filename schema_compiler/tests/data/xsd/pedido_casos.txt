@@ -1,0 +1,17 @@
+VALIDO tarjeta
+<pedido estado="nuevo"><cliente><email>a@b.c</email><nombre>Ana</nombre></cliente><tarjeta>1234</tarjeta><item>1</item><item>2</item><nota>hola &amp; chao</nota></pedido>
+=====
+VALIDO raiz nota
+<nota>solo una nota</nota>
+=====
+INVALIDO choice ambas
+<pedido estado="nuevo"><cliente><nombre>Ana</nombre></cliente><tarjeta>1</tarjeta><efectivo>2</efectivo><item>7</item></pedido>
+=====
+INVALIDO all falta nombre
+<pedido estado="nuevo"><cliente><email>x</email></cliente><tarjeta>1</tarjeta><item>7</item></pedido>
+=====
+INVALIDO documento truncado
+<pedido estado="nuevo"><cliente><nombre>a</nombre></cliente>
+=====
+INVALIDO enum estado
+<pedido estado="cancelado"><cliente><nombre>a</nombre></cliente><tarjeta>1</tarjeta><item>7</item></pedido>

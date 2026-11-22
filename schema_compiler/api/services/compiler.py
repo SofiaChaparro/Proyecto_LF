@@ -132,7 +132,24 @@ def compile_schema_dict(schema_dict: dict[str, Any]) -> CompiledSchema:
     return compile_schema_text(json.dumps(schema_dict, ensure_ascii=False))
 
 
+def compile_schema(schema_text: str, mode: str = "json"):
+    """Compila un esquema según su formato: ``json`` (JSON Schema) o ``xsd`` (XML Schema)."""
+    if mode == "xsd":
+        from api.services.compiler_xsd import compile_xsd_schema_text
+
+        return compile_xsd_schema_text(schema_text)
+    return compile_schema_text(schema_text)
+
+
+def _is_xsd(compiled: Any) -> bool:
+    return getattr(compiled, "kind", "json") == "xsd"
+
+
 def compile_summary(compiled: CompiledSchema) -> dict[str, Any]:
+    if _is_xsd(compiled):
+        from api.services.compiler_xsd import compile_summary_xsd
+
+        return compile_summary_xsd(compiled)
     return {
         "schema_slug": None,
         "states": compiled.ldpda.num_states,
@@ -158,6 +175,19 @@ def validate_native(
     max_tokens: int = 10_000_000,
     max_micros: int = 30_000_000,
 ) -> dict[str, Any]:
+    if _is_xsd(compiled):
+        from api.services.compiler_xsd import validate_native_xsd
+
+        return validate_native_xsd(
+            compiled,
+            payload_text,
+            backend=backend,
+            chunk_size=chunk_size,
+            max_stack=max_stack,
+            max_bytes=max_bytes,
+            max_tokens=max_tokens,
+            max_micros=max_micros,
+        )
     if backend in ("c", "all"):
         try:
             result = compiled.c_handle().validate_bytes(
@@ -216,6 +246,10 @@ def validate_native(
 
 
 def validate_python_batch(compiled: CompiledSchema, payload_text: str) -> dict[str, Any]:
+    if _is_xsd(compiled):
+        from api.services.compiler_xsd import validate_python_xsd
+
+        return validate_python_xsd(compiled, payload_text)
     lex = analyze_lexical_phase(payload_text)
     if not lex.get("valid"):
         err = (lex.get("errors") or [{}])[0]
@@ -252,11 +286,19 @@ def validate_stream(
     chunk_size: int = 4096,
     max_stack: int = 512,
 ) -> StreamingValidationResult:
+    if _is_xsd(compiled):
+        from api.services.compiler_xsd import validate_stream_xsd
+
+        return validate_stream_xsd(compiled, payload_text, chunk_size=chunk_size, max_stack=max_stack)
     validator = StreamingValidator(compiled.dpda, max_stack=max_stack)
     return validator.validate_text(payload_text, chunk_size=chunk_size)
 
 
 def validate_baseline(compiled: CompiledSchema, payload_text: str) -> BaselineResult:
+    if _is_xsd(compiled):
+        from api.services.compiler_xsd import validate_baseline_xsd
+
+        return validate_baseline_xsd(compiled, payload_text)
     return validate_with_jsonschema(compiled.schema_dict, payload_text)
 
 
@@ -268,6 +310,10 @@ def generate_for_schema(
     mode: str = "mixed",
     max_depth: int = 6,
 ) -> list[GeneratedPayload]:
+    if _is_xsd(compiled):
+        from api.services.compiler_xsd import generate_for_schema_xsd
+
+        return generate_for_schema_xsd(compiled, count=count, seed=seed, mode=mode, max_depth=max_depth)
     return generate_payloads(
         compiled.schema_dict,
         count=count,
@@ -279,12 +325,16 @@ def generate_for_schema(
 
 def clear_compile_cache() -> None:
     compile_schema_text.cache_clear()
+    from api.services.compiler_xsd import compile_xsd_schema_text
+
+    compile_xsd_schema_text.cache_clear()
 
 
 __all__ = [
     "CompiledSchema",
     "SchemaCompilationError",
     "clear_compile_cache",
+    "compile_schema",
     "compile_schema_dict",
     "compile_schema_text",
     "compile_summary",

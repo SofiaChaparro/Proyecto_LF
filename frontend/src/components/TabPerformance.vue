@@ -1,12 +1,30 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { API_URL } from '../api/analysisApi'
 import { useAnalysisStore } from '../stores/analysisStore'
 
 const { state } = useAnalysisStore()
 
 const schemaText = ref(state.analyzedSchemaText || state.schemaText)
-const payloadText = ref('{"contract_id":"CTR-2026-001","amount":1250.5,"currency":"USD","active":true}')
+const SAMPLE_JSON_PAYLOAD = '{"contract_id":"CTR-2026-001","amount":1250.5,"currency":"USD","active":true}'
+// En modo XSD no hay un payload de ejemplo válido para cualquier esquema: se parte del que
+// esté en la pestaña "Valida payload" o de un cuadro vacío.
+const payloadText = ref(state.lastPayloadText || (state.mode === 'xsd' ? '' : SAMPLE_JSON_PAYLOAD))
+
+// La pestaña se mantiene en caché (KeepAlive), así que hay que seguir al esquema
+// analizado y al payload de la pestaña "Valida payload" cuando cambian.
+watch(
+  () => state.analyzedSchemaText,
+  (value) => {
+    if (value) schemaText.value = value
+  }
+)
+watch(
+  () => state.lastPayloadText,
+  (value) => {
+    if (value) payloadText.value = value
+  }
+)
 const isRunning = ref(false)
 const error = ref('')
 const result = ref(null)
@@ -412,6 +430,7 @@ async function runCompare() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        mode: state.mode,
         schema_text: compiledSchema.value,
         payload_text: payloadText.value,
         chunk_size: 8192,
@@ -444,6 +463,7 @@ async function downloadSource(target) {
   cardNotices[target] = ''
   try {
     const { blob, filename } = await postBlob('/api/generate-code/source.zip', {
+      mode: state.mode,
       schema_text: compiledSchema.value,
       target
     })
@@ -469,6 +489,7 @@ async function downloadBinary(target) {
   cardNotices[target] = ''
   try {
     const { blob, filename } = await postBlob('/api/generate-code/binary', {
+      mode: state.mode,
       schema_text: compiledSchema.value,
       target
     })
@@ -516,7 +537,7 @@ async function loadArtifactInfo() {
     const response = await fetch(`${API_URL}/api/compile`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ schema_text: compiledSchema.value, backend: 'python' })
+      body: JSON.stringify({ mode: state.mode, schema_text: compiledSchema.value, backend: 'python' })
     })
     if (!response.ok) return
     artifactInfo.value = await response.json()

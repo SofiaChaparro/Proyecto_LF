@@ -1,0 +1,38 @@
+% Documento mínimo para compilar y revisar el fragmento xsd_resultados.tex de forma aislada.
+% Compilar con:  pdflatex xsd_main.tex   (dos veces, para las referencias)
+% En el documento completo, copiar el contenido de xsd_resultados.tex dentro de la sección IV
+% (ver los comentarios «Insertar...» de ese archivo) y usar su propio preámbulo.
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,array}
+\usepackage{tikz}
+
+% En español, babel activa «<<» y «>>» como comillas; se desactivan para poder escribir etiquetas XML.
+\AtBeginDocument{\shorthandoff{<>}}
+
+% Referencias que usa el fragmento (en el documento completo ya existe [2] y se agrega la del XSD).
+\newcommand{\refxml}{\cite{xml10}}
+\newcommand{\refxsd}{\cite{xsd}}
+
+\begin{document}
+
+\title{Validaci\'on en tiempo real de esquemas JSON/XML mediante aut\'omatas de pila ponderados\\
+\large Resultados del modo XML/XSD}
+\author{\IEEEauthorblockN{Autores}}
+\maketitle
+
+\section{Resultados (XML/XSD)}
+\input{xsd_resultados.tex}
+
+\begin{thebibliography}{9}
+\bibitem{xml10} T. Bray, J. Paoli, C. M. Sperberg-McQueen, E. Maler y F. Yergeau (Eds.),
+  ``Extensible Markup Language (XML) 1.0 (Fifth Edition),'' W3C Recommendation, 2008.
+\bibitem{xsd} H. S. Thompson, D. Beech, M. Maloney y N. Mendelsohn (Eds.),
+  ``XML Schema Part 1: Structures (Second Edition),'' W3C Recommendation, 2004.
+\end{thebibliography}
+
+\end{document}

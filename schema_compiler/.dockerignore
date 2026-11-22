@@ -1,0 +1,12 @@
+**/.venv/
+**/venv/
+**/__pycache__/
+**/*.pyc
+**/node_modules/
+.env
+.env.*
+**/package-lock.json
+tests/
+scripts/
+*.md
+.git

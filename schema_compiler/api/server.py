@@ -44,6 +44,7 @@ from api.repositories.test_suite_repo import (
 )
 from api.services.compiler import (
     SchemaCompilationError,
+    compile_schema,
     compile_schema_text,
     compile_summary,
     generate_for_schema,
@@ -103,9 +104,21 @@ def _resolve_schema_text(schema_text: Optional[str], schema_slug: Optional[str])
     raise HTTPException(status_code=422, detail="Debes enviar schema_text o schema_slug")
 
 
-def _compile_or_422(schema_text: str):
+def _resolve_schema(schema_text: Optional[str], schema_slug: Optional[str], mode: str = "json") -> tuple[str, str]:
+    """(texto, formato): con `schema_slug` el formato sale de la base de datos."""
+    if schema_text:
+        return schema_text, mode
+    if schema_slug:
+        doc = get_schema(schema_slug)
+        if not doc:
+            raise HTTPException(status_code=404, detail=f"Esquema no encontrado: {schema_slug}")
+        return doc["schema_text"], doc.get("format", "json")
+    raise HTTPException(status_code=422, detail="Debes enviar schema_text o schema_slug")
+
+
+def _compile_or_422(schema_text: str, mode: str = "json"):
     try:
-        return compile_schema_text(schema_text)
+        return compile_schema(schema_text, mode)
     except SchemaCompilationError as exc:
         raise HTTPException(
             status_code=422,
@@ -157,8 +170,8 @@ def create_or_update_payload(doc: PayloadDocumentIn):
 
 @app.post("/api/compile")
 def compile_endpoint(req: CompileRequest):
-    text = _resolve_schema_text(req.schema_text, req.schema_slug)
-    compiled = _compile_or_422(text)
+    text, mode = _resolve_schema(req.schema_text, req.schema_slug, req.mode)
+    compiled = _compile_or_422(text, mode)
     result: dict[str, Any] = compile_summary(compiled)
     result["requested_backend"] = req.backend
     result["backends"] = {}
@@ -180,10 +193,10 @@ def compile_endpoint(req: CompileRequest):
                 "source_path": str(exc.source_path),
             }
     if req.backend in ("rust", "all"):
-        from compiler.f5_emitter.rust_abi_runner import RustCompilationError, compile_lowered_dpda_to_rust
+        from compiler.f5_emitter.rust_abi_runner import RustCompilationError
 
         try:
-            handle = compile_lowered_dpda_to_rust(compiled.ldpda)
+            handle = compiled.rust_handle()
             result["backends"]["rust"] = {
                 "available": True,
                 "source_path": str(handle.source_path),
@@ -205,8 +218,8 @@ def compile_endpoint(req: CompileRequest):
 
 @app.post("/api/validate")
 def validate_endpoint(req: NativeValidateRequest):
-    text = _resolve_schema_text(req.schema_text, req.schema_slug)
-    compiled = _compile_or_422(text)
+    text, mode = _resolve_schema(req.schema_text, req.schema_slug, req.mode)
+    compiled = _compile_or_422(text, mode)
     if req.backend == "all":
         return {
             "backends": {
@@ -250,8 +263,8 @@ def validate_endpoint(req: NativeValidateRequest):
 
 @app.post("/api/validate/stream")
 def validate_stream_endpoint(req: StreamValidateRequest):
-    text = _resolve_schema_text(req.schema_text, req.schema_slug)
-    compiled = _compile_or_422(text)
+    text, mode = _resolve_schema(req.schema_text, req.schema_slug, req.mode)
+    compiled = _compile_or_422(text, mode)
     return validate_stream(
         compiled, req.payload_text, chunk_size=req.chunk_size, max_stack=req.max_stack
     ).to_dict()
@@ -259,12 +272,13 @@ def validate_stream_endpoint(req: StreamValidateRequest):
 
 @app.post("/api/generate-code")
 def generate_code_endpoint(req: GenerateCodeRequest):
-    text = _resolve_schema_text(req.schema_text, req.schema_slug)
-    compiled = _compile_or_422(text)
+    text, mode = _resolve_schema(req.schema_text, req.schema_slug, req.mode)
+    compiled = _compile_or_422(text, mode)
+    is_xsd = getattr(compiled, "kind", "json") == "xsd"
     if req.target == "c":
         from compiler.f5_emitter.c_emitter import emit_c_source
 
-        source = emit_c_source(compiled.ldpda)
+        source = compiled.c_source() if is_xsd else emit_c_source(compiled.ldpda)
         out: dict[str, Any] = {
             "target": "c",
             "source": source,
@@ -294,7 +308,7 @@ def generate_code_endpoint(req: GenerateCodeRequest):
         return out
     from compiler.f5_emitter.rust_emitter import emit_rust_source
 
-    source = emit_rust_source(compiled.ldpda)
+    source = compiled.rust_source() if is_xsd else emit_rust_source(compiled.ldpda)
     out = {
         "target": "rust",
         "source": source,
@@ -302,13 +316,10 @@ def generate_code_endpoint(req: GenerateCodeRequest):
         "compiled": False,
     }
     if req.compile:
-        from compiler.f5_emitter.rust_abi_runner import (
-            RustCompilationError,
-            compile_lowered_dpda_to_rust,
-        )
+        from compiler.f5_emitter.rust_abi_runner import RustCompilationError
 
         try:
-            handle = compile_lowered_dpda_to_rust(compiled.ldpda)
+            handle = compiled.rust_handle()
             out.update(
                 {
                     "compiled": True,
@@ -350,21 +361,22 @@ def generate_code_compilers():
 @app.post("/api/generate-code/source.zip")
 def generate_code_source_zip(req: GenerateCodeRequest):
     """Empaqueta el fuente generado y sus archivos de integración."""
-    text = _resolve_schema_text(req.schema_text, req.schema_slug)
-    compiled = _compile_or_422(text)
+    text, mode = _resolve_schema(req.schema_text, req.schema_slug, req.mode)
+    compiled = _compile_or_422(text, mode)
+    is_xsd = getattr(compiled, "kind", "json") == "xsd"
 
     if req.target == "c":
         from compiler.f5_emitter.c_emitter import emit_c_source
 
         try:
-            source = emit_c_source(compiled.ldpda)
+            source = compiled.c_source() if is_xsd else emit_c_source(compiled.ldpda)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
     else:
         from compiler.f5_emitter.rust_emitter import emit_rust_source
 
         try:
-            source = emit_rust_source(compiled.ldpda)
+            source = compiled.rust_source() if is_xsd else emit_rust_source(compiled.ldpda)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -379,8 +391,8 @@ def generate_code_source_zip(req: GenerateCodeRequest):
 @app.post("/api/generate-code/binary")
 def generate_code_binary(req: GenerateCodeRequest):
     """Compila y devuelve el artefacto binario, sin exponer rutas internas."""
-    text = _resolve_schema_text(req.schema_text, req.schema_slug)
-    compiled = _compile_or_422(text)
+    text, mode = _resolve_schema(req.schema_text, req.schema_slug, req.mode)
+    compiled = _compile_or_422(text, mode)
 
     if req.target == "c":
         cc = os.getenv("CC", "gcc")
@@ -443,8 +455,8 @@ def generate_code_binary(req: GenerateCodeRequest):
 
 @app.post("/api/generate-payloads")
 def generate_payloads_endpoint(req: GeneratePayloadsRequest):
-    text = _resolve_schema_text(req.schema_text, req.schema_slug)
-    compiled = _compile_or_422(text)
+    text, schema_format = _resolve_schema(req.schema_text, req.schema_slug, req.schema_format)
+    compiled = _compile_or_422(text, schema_format)
     payloads = generate_for_schema(
         compiled,
         count=req.count,
@@ -462,8 +474,8 @@ def generate_payloads_endpoint(req: GeneratePayloadsRequest):
 
 @app.post("/api/automaton")
 def automaton_endpoint(req: AutomatonRequest):
-    text = _resolve_schema_text(req.schema_text, req.schema_slug)
-    compiled = _compile_or_422(text)
+    text, mode = _resolve_schema(req.schema_text, req.schema_slug, req.mode)
+    compiled = _compile_or_422(text, mode)
     report = compiled.report
     out = {
         "summary": compile_summary(compiled),
@@ -472,7 +484,20 @@ def automaton_endpoint(req: AutomatonRequest):
         "metrics": report.get("metrics"),
         "compiled_dfas": report.get("compiled_dfas"),
     }
-    if req.include_lowered_tables:
+    if req.include_lowered_tables and getattr(compiled, "kind", "json") == "xsd":
+        ld = compiled.ldpda
+        out["lowered"] = {
+            "num_states": ld.num_states,
+            "initial_state": ld.initial_state,
+            "accept_state": ld.accept_state,
+            "transitions": len(ld.transitions),
+            "predicates": len(ld.predicates),
+            "strings": len(ld.strings),
+            "simple_type_specs": len(ld.specs),
+            "dfas": len(ld.dfas),
+            "static_table_bytes": compiled.table_bytes,
+        }
+    elif req.include_lowered_tables:
         ld = compiled.ldpda
         out["lowered"] = {
             "num_states": ld.num_states,
@@ -492,10 +517,11 @@ def automaton_endpoint(req: AutomatonRequest):
 
 @app.post("/api/compare")
 def compare_endpoint(req: CompareRequest):
-    text = _resolve_schema_text(req.schema_text, req.schema_slug)
+    text, mode = _resolve_schema(req.schema_text, req.schema_slug, req.mode)
     try:
         return compare_backends(
             schema_text=text,
+            mode=mode,
             payload_text=req.payload_text,
             chunk_size=req.chunk_size,
             max_stack=req.max_stack,
@@ -675,8 +701,10 @@ async def validate_websocket(ws: WebSocket):
         while True:
             payload = await ws.receive_json()
             try:
-                text = _resolve_schema_text(payload.get("schema_text"), payload.get("schema_slug"))
-                compiled = _compile_or_422(text)
+                text, mode = _resolve_schema(
+                    payload.get("schema_text"), payload.get("schema_slug"), payload.get("mode", "json")
+                )
+                compiled = _compile_or_422(text, mode)
             except HTTPException as exc:
                 await ws.send_json({"event": "error", "detail": exc.detail})
                 continue

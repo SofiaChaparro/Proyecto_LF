@@ -1,0 +1,20 @@
+VALIDO completo
+<libro codigo="L1" estado="disponible"><titulo>Don Quijote</titulo><paginas>800</paginas><autor>Cervantes</autor><isbn>123-4567</isbn><resumen>Clasico</resumen></libro>
+=====
+VALIDO tres autores e issn
+<libro codigo="L2" estado="prestado"><titulo>X</titulo><paginas>10</paginas><autor>A</autor><autor>B</autor><autor>C</autor><issn>cualquiera</issn></libro>
+=====
+INVALIDO paginas fuera de rango
+<libro codigo="L1" estado="disponible"><titulo>X</titulo><paginas>9000</paginas><autor>A</autor><isbn>123-4567</isbn></libro>
+=====
+INVALIDO falta atributo codigo
+<libro estado="disponible"><titulo>X</titulo><paginas>10</paginas><autor>A</autor><isbn>123-4567</isbn></libro>
+=====
+INVALIDO isbn e issn juntos
+<libro codigo="L1" estado="disponible"><titulo>X</titulo><paginas>10</paginas><autor>A</autor><isbn>123-4567</isbn><issn>1</issn></libro>
+=====
+INVALIDO enum estado
+<libro codigo="L1" estado="perdido"><titulo>X</titulo><paginas>10</paginas><autor>A</autor><isbn>123-4567</isbn></libro>
+=====
+INVALIDO orden de elementos
+<libro codigo="L1" estado="disponible"><paginas>10</paginas><titulo>X</titulo><autor>A</autor><isbn>123-4567</isbn></libro>

@@ -62,7 +62,8 @@
 - `npm run build` correcto (Vite).
 
 ## 17. Limitaciones reales
-- `if/then/else`, `not` completo, `format`, `contains`, `propertyNames`, XSD y memoria nativa fuera del subconjunto DPDA.
+- `if/then/else`, `not` completo, `format`, `contains`, `propertyNames` y memoria nativa fuera del subconjunto DPDA.
+- XSD: soportado en C, Rust, Python (streaming), comparación, generación de código y de payloads y banco de pruebas, con el alcance de las fases 1 a 4. El backend nativo valida el documento completo (no por bloques). Ver `docs/fase5_7_xsd.md`.
 - Rust no expone streaming incremental; valida slice completo.
 - `multipleOf` usa aritmética `f64` con tolerancia.
 - WASM opcional y no compilado en este MVP.

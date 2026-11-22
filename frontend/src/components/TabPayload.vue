@@ -7,6 +7,9 @@ import { useAnalysisStore } from '../stores/analysisStore'
 
 const { state } = useAnalysisStore()
 
+const isXsd = computed(() => state.mode === 'xsd')
+const payloadKind = computed(() => (isXsd.value ? 'XML' : 'JSON'))
+
 const SAMPLE_PAYLOAD = `{
   "contract_id": "CTR-2026-001",
   "amount": 1250.5,
@@ -168,6 +171,15 @@ const copyLabel = computed(() => {
   return 'Copiar DOT'
 })
 
+// Comparte el payload actual con otras pestañas (p. ej. Comparación de rendimiento).
+watch(
+  payloadText,
+  (value) => {
+    state.lastPayloadText = value
+  },
+  { immediate: true }
+)
+
 watch(
   () => state.analyzedSchemaText,
   () => {
@@ -274,7 +286,7 @@ onBeforeUnmount(() => {
       <div class="view-heading__text">
         <h2 class="view-title">Valida payload contra el esquema</h2>
         <p class="view-description">
-          Ejecuta el autómata de pila determinista sobre un documento JSON y obtén su peso
+          Ejecuta el autómata de pila determinista sobre un documento {{ payloadKind }} y obtén su peso
           tropical, la etapa de evaluación y las violaciones acumuladas.
         </p>
       </div>
@@ -285,7 +297,7 @@ onBeforeUnmount(() => {
       <header class="card-header">
         <div class="card-header__text">
           <h3 id="payload-simulator-title" class="card-title">
-            Validar payload JSON contra el esquema
+            Validar Payload {{ payloadKind }} contra el Esquema
           </h3>
           <p class="card-subtitle">
             Evaluación en una sola pasada O(n) sobre el DPDA ponderado.
@@ -306,10 +318,11 @@ onBeforeUnmount(() => {
             <div class="editor-bar">
               <div class="editor-file">
                 <span class="editor-dot" aria-hidden="true"></span>
-                <span class="editor-name">payload.json</span>
+                <span class="editor-name">{{ isXsd ? 'payload.xml' : 'payload.json' }}</span>
               </div>
               <div class="editor-actions">
                 <button
+                  v-if="!isXsd"
                   class="panel-button"
                   type="button"
                   :disabled="!payloadText.trim()"
@@ -328,7 +341,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <label class="sr-only" for="payload-input">Contenido del payload JSON</label>
+            <label class="sr-only" for="payload-input">Contenido del payload {{ payloadKind }}</label>
             <textarea
               id="payload-input"
               v-model="payloadText"
@@ -337,7 +350,7 @@ onBeforeUnmount(() => {
               spellcheck="false"
               autocomplete="off"
               autocapitalize="off"
-              placeholder="{&#10;  &quot;clave&quot;: &quot;valor&quot;&#10;}"
+              :placeholder="isXsd ? '<raiz>\n  <elemento>valor</elemento>\n</raiz>' : '{\n  &quot;clave&quot;: &quot;valor&quot;\n}'"
             ></textarea>
 
             <p v-if="formatNotice" class="format-notice" role="status">
@@ -387,7 +400,7 @@ onBeforeUnmount(() => {
             {{
               isValidating
                 ? 'Ejecutando el autómata sobre el payload...'
-                : 'Ingresa un documento JSON y presiona Validar Payload para ejecutar el autómata.'
+                : `Ingresa un documento ${payloadKind} y presiona Validar Payload para ejecutar el autómata.`
             }}
           </div>
 

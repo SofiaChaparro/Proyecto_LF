@@ -78,12 +78,27 @@ function isEpsilon(node) {
 }
 
 function isPrimitive(node) {
-  return ['string', 'number', 'bool', 'null'].includes(node?.tipo)
+  return ['string', 'number', 'bool', 'null', 'attribute', 'text'].includes(node?.tipo)
 }
 
 function astChildren(node) {
   if (!node) {
     return []
+  }
+
+  // AST de XML (modo XSD): primero los atributos y luego los hijos, en el orden del documento.
+  if (node.tipo === 'element') {
+    const attributes = (node.atributos ?? []).map((value, index) => ({
+      key: `a${index}`,
+      label: null,
+      node: value
+    }))
+    const children = (node.hijos ?? []).map((value, index) => ({
+      key: `h${index}`,
+      label: null,
+      node: value
+    }))
+    return [...attributes, ...children]
   }
 
   if (node.tipo === 'object') {
@@ -244,7 +259,7 @@ function formatAstValue(node) {
     return ''
   }
 
-  if (node.tipo === 'string') {
+  if (node.tipo === 'string' || node.tipo === 'attribute' || node.tipo === 'text') {
     return JSON.stringify(node.valor ?? '')
   }
 
@@ -513,6 +528,13 @@ const traceNote = computed(() => {
                     <span class="ast-type" :class="astTypeClass(row.node)">
                       {{ row.node.tipo }}
                     </span>
+                    <code v-if="row.node.tipo === 'element'" class="xml-name">
+                      &lt;{{ row.node.nombre }}&gt;
+                    </code>
+                    <template v-else-if="row.node.tipo === 'attribute'">
+                      <code class="xml-name">{{ row.node.nombre }}</code>
+                      <span class="xml-eq">=</span>
+                    </template>
                     <code
                       v-if="isPrimitive(row.node)"
                       class="ast-value"
@@ -1107,6 +1129,35 @@ const traceNote = computed(() => {
   background-color: #f1f5f9;
   border-color: #e2e8f0;
   color: #64748b;
+}
+
+.ast-type--element {
+  background-color: #eef2ff;
+  border-color: #c7d2fe;
+  color: #4338ca;
+}
+
+.ast-type--attribute {
+  background-color: #fffbeb;
+  border-color: #fde68a;
+  color: #b45309;
+}
+
+.ast-type--text {
+  background-color: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
+}
+
+.xml-name {
+  color: #1e293b;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.xml-eq {
+  color: #94a3b8;
 }
 
 .ast-value {

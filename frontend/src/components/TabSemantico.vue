@@ -5,6 +5,8 @@ import { buildHighlightedLines } from '../utils/lexicalHighlights'
 
 const { state } = useAnalysisStore()
 
+const isXsd = computed(() => state.mode === 'xsd')
+
 const semantic = computed(() => state.analysisData?.semantic ?? null)
 const hasSemantic = computed(() => Boolean(semantic.value))
 const isValid = computed(() => Boolean(semantic.value?.valid))
@@ -162,7 +164,7 @@ function typeBadgeClass(type) {
       <div class="view-heading__text">
         <h2 class="view-title">Análisis semántico</h2>
         <p class="view-description">
-          Validación del vocabulario JSON Schema, indexación de sub-esquemas y clasificación de
+          {{ isXsd ? 'Validación del vocabulario XSD' : 'Validación del vocabulario JSON Schema' }}, indexación de sub-esquemas y clasificación de
           restricciones para el motor DPDA.
         </p>
       </div>
@@ -200,7 +202,7 @@ function typeBadgeClass(type) {
           <div class="card-header__text">
             <h3 id="semantic-error-title" class="card-title">Error semántico detectado</h3>
             <p class="card-subtitle">
-              El esquema no pudo compilarse contra el meta-esquema de JSON Schema.
+              El esquema no pudo compilarse contra el meta-esquema de {{ isXsd ? 'XSD' : 'JSON Schema' }}.
             </p>
           </div>
           <span class="card-count card-count--error">Fase semántica</span>
@@ -255,7 +257,7 @@ function typeBadgeClass(type) {
             <div class="card-header__text">
               <h3 id="meta-schema-title" class="card-title">Validación de meta-esquema</h3>
               <p class="card-subtitle">
-                Conformidad de vocabulario JSON Schema y metadatos del contrato.
+                Conformidad de vocabulario {{ isXsd ? 'XSD' : 'JSON Schema' }} y metadatos del contrato.
               </p>
             </div>
             <span class="status-badge status-badge--success">Meta-esquema Válido</span>
@@ -331,7 +333,7 @@ function typeBadgeClass(type) {
           </div>
 
           <footer class="card-footer">
-            <span>Meta-esquema JSON Schema validado.</span>
+            <span>Meta-esquema {{ isXsd ? 'XSD' : 'JSON Schema' }} validado.</span>
             <span>UTF-8</span>
           </footer>
         </section>
@@ -486,11 +488,11 @@ function typeBadgeClass(type) {
           <div class="table-scroll">
             <table class="data-table symbols-table">
               <caption class="sr-only">
-                Sub-esquemas indexados por JSON Pointer
+                Sub-esquemas indexados por {{ isXsd ? 'ruta del esquema' : 'JSON Pointer' }}
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">JSON Pointer</th>
+                  <th scope="col">{{ isXsd ? 'Ruta del esquema' : 'JSON Pointer' }}</th>
                   <th scope="col">Rol Estructural</th>
                   <th scope="col">Tipos Permitidos</th>
                   <th scope="col">Referencias</th>
@@ -518,7 +520,7 @@ function typeBadgeClass(type) {
                   <td>
                     <span class="ref-list">
                       <span v-if="row.is_ref_target" class="ref-badge ref-badge--target">
-                        Destino de $ref
+                        {{ isXsd ? 'Destino de ref/type' : 'Destino de $ref' }}
                       </span>
                       <span v-if="row.ref_to" class="ref-badge ref-badge--source">
                         Apunta a: <code>{{ row.ref_to }}</code>
@@ -542,7 +544,7 @@ function typeBadgeClass(type) {
           </div>
 
           <footer class="card-footer">
-            <span>JSON Pointer RFC 6901</span>
+            <span>{{ isXsd ? 'Ruta de nodos XSD' : 'JSON Pointer RFC 6901' }}</span>
             <span>UTF-8</span>
           </footer>
         </section>
@@ -552,7 +554,7 @@ function typeBadgeClass(type) {
             <div class="card-header__text">
               <h3 id="references-title" class="card-title">Resolución de referencias y detección de ciclos</h3>
               <p class="card-subtitle">
-                Seguimiento de $ref internas y clasificación de ciclos productivos.
+                {{ isXsd ? 'Seguimiento de ref/type internos' : 'Seguimiento de $ref internas' }} y clasificación de ciclos productivos.
               </p>
             </div>
             <span
@@ -564,7 +566,8 @@ function typeBadgeClass(type) {
           </header>
 
           <div v-if="resolvedRefs.length === 0" class="neutral-state">
-            Este esquema no utiliza referencias <code>$ref</code> externas ni recursivas.
+            <template v-if="isXsd">Este esquema no utiliza referencias <code>ref</code> ni tipos con nombre.</template>
+            <template v-else>Este esquema no utiliza referencias <code>$ref</code> externas ni recursivas.</template>
           </div>
 
           <div v-else class="table-scroll">
@@ -574,7 +577,7 @@ function typeBadgeClass(type) {
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Origen ($ref)</th>
+                  <th scope="col">{{ isXsd ? 'Origen (ref/type)' : 'Origen ($ref)' }}</th>
                   <th scope="col">Destino Resuelto</th>
                   <th scope="col">Clasificación</th>
                 </tr>
