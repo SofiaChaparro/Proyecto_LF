@@ -63,7 +63,7 @@ const resultMessage = computed(() => {
   <section class="lexical-view">
     <header class="view-heading">
       <div class="view-heading__text">
-        <h2 class="view-title">Análisis Léxico</h2>
+        <h2 class="view-title">Análisis léxico</h2>
         <p class="view-description">
           El autómata finito determinista (AFD) recorre el texto de entrada y lo transforma en
           una secuencia de tokens. Es el primer filtro de seguridad del procesamiento.

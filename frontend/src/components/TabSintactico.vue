@@ -301,7 +301,7 @@ const traceNote = computed(() => {
     <section v-if="!hasSyntactic" class="analysis-card empty-card">
       <header class="card-header">
         <div class="card-header__text">
-          <h2 class="card-title">Análisis Sintáctico LL(1)</h2>
+          <h2 class="card-title">Análisis sintáctico LL(1)</h2>
           <p class="card-subtitle">
             Derivación predictiva descendente y construcción de árboles de sintaxis.
           </p>
@@ -317,7 +317,7 @@ const traceNote = computed(() => {
       <section class="analysis-card summary-card" aria-labelledby="syntax-summary-title">
         <header class="card-header">
           <div class="card-header__text">
-            <h2 id="syntax-summary-title" class="card-title">Análisis Sintáctico LL(1)</h2>
+            <h2 id="syntax-summary-title" class="card-title">Análisis sintáctico LL(1)</h2>
             <p class="card-subtitle">
               Derivación predictiva descendente y construcción de árboles de sintaxis.
             </p>
@@ -414,7 +414,7 @@ const traceNote = computed(() => {
         <section class="analysis-card tree-card" aria-labelledby="tree-title">
           <header class="card-header">
             <div class="card-header__text">
-              <h3 id="tree-title" class="card-title">Árbol de Derivación</h3>
+              <h3 id="tree-title" class="card-title">Árbol de derivación</h3>
               <p class="card-subtitle">
                 Estructura concreta y abstracta generada por el analizador.
               </p>
@@ -542,7 +542,7 @@ const traceNote = computed(() => {
         <section class="analysis-card trace-card" aria-labelledby="trace-title">
           <header class="card-header">
             <div class="card-header__text">
-              <h3 id="trace-title" class="card-title">Traza del Analizador Predictivo</h3>
+              <h3 id="trace-title" class="card-title">Traza del analizador predictivo</h3>
               <p class="card-subtitle">
                 Evolución paso a paso de la pila, entrada y reglas aplicadas.
               </p>

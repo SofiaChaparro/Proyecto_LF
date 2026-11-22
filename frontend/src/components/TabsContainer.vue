@@ -5,9 +5,9 @@ import TabLexico from './TabLexico.vue'
 import TabSintactico from './TabSintactico.vue'
 import TabSemantico from './TabSemantico.vue'
 import TabPayload from './TabPayload.vue'
-import TabAutomaton from './TabAutomaton.vue'
 import TabPerformance from './TabPerformance.vue'
 import TabTestBench from './TabTestBench.vue'
+import TabErrorBoundary from './TabErrorBoundary.vue'
 import { TAB_BACKEND_KEYS, TAB_IDS } from '../constants/tabs'
 import { useAnalysisStore } from '../stores/analysisStore'
 
@@ -21,28 +21,23 @@ const baseTabs = [
   },
   {
     id: TAB_IDS.LEXICAL,
-    label: 'Análisis Léxico',
+    label: 'Análisis léxico',
     component: TabLexico
   },
   {
     id: TAB_IDS.SYNTAX,
-    label: 'Análisis Sintáctico',
+    label: 'Análisis sintáctico',
     component: TabSintactico
   },
   {
     id: TAB_IDS.SEMANTIC,
-    label: 'Análisis Semántico',
+    label: 'Análisis semántico',
     component: TabSemantico
   },
   {
     id: TAB_IDS.PAYLOAD,
     label: 'Valida payload contra el esquema',
     component: TabPayload
-  },
-  {
-    id: TAB_IDS.AUTOMATON,
-    label: 'Visualización del autómata',
-    component: TabAutomaton
   },
   {
     id: TAB_IDS.PERFORMANCE,
@@ -208,7 +203,9 @@ async function handleTabKeydown(event) {
       tabindex="0"
     >
       <KeepAlive>
-        <component :is="activeTab.component" @analysis-complete="handleAnalysisComplete" />
+        <TabErrorBoundary :key="activeTab.id" :tab-id="activeTab.label">
+          <component :is="activeTab.component" @analysis-complete="handleAnalysisComplete" />
+        </TabErrorBoundary>
       </KeepAlive>
     </div>
   </div>

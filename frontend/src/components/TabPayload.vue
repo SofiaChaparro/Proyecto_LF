@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { instance as vizInstance } from '@viz-js/viz'
 import { validatePayload } from '../api/analysisApi'
 import LinkedPayloadSelector from './LinkedPayloadSelector.vue'
 import { useAnalysisStore } from '../stores/analysisStore'
@@ -21,8 +22,103 @@ const requestError = ref('')
 const formatNotice = ref('')
 const activeView = ref('transitions')
 const copyState = ref('idle')
+const graphContainer = ref(null)
+const graphSvg = ref('')
+const graphLoading = ref(false)
+const graphScale = ref(1)
+const graphTranslate = ref({ x: 0, y: 0 })
+const isPanning = ref(false)
+const panStart = ref({ x: 0, y: 0 })
+const graphError = ref('')
 
 let copyTimer = null
+let vizPromise = null
+let renderToken = 0
+
+const MAX_GRAPH_NODES = 600
+
+async function getViz() {
+  if (!vizPromise) {
+    vizPromise = vizInstance().catch((error) => {
+      vizPromise = null
+      throw error
+    })
+  }
+  return vizPromise
+}
+
+async function renderGraph() {
+  const token = ++renderToken
+  graphError.value = ''
+
+  const dot = automaton.value?.dot
+  if (!dot || typeof dot !== 'string') {
+    graphSvg.value = ''
+    graphLoading.value = false
+    return
+  }
+
+  const nodeCount = automaton.value?.graph?.nodes?.length ?? 0
+  if (nodeCount > MAX_GRAPH_NODES) {
+    graphSvg.value = ''
+    graphLoading.value = false
+    graphError.value =
+      `El autómata tiene ${nodeCount} nodos (límite ${MAX_GRAPH_NODES}). ` +
+      'Se muestra el código DOT en texto plano para no bloquear la vista.'
+    return
+  }
+
+  graphLoading.value = true
+  resetGraphView()
+  try {
+    const viz = await getViz()
+    if (token !== renderToken) {
+      return
+    }
+    const svg = viz.renderString(dot, { format: 'svg' })
+    graphSvg.value = typeof svg === 'string' ? svg : ''
+  } catch (error) {
+    if (token !== renderToken) {
+      return
+    }
+    graphError.value =
+      error instanceof Error ? error.message : 'No se pudo renderizar el diagrama.'
+    graphSvg.value = ''
+  } finally {
+    if (token === renderToken) {
+      graphLoading.value = false
+    }
+  }
+}
+
+function resetGraphView() {
+  graphScale.value = 1
+  graphTranslate.value = { x: 0, y: 0 }
+}
+
+function onWheel(event) {
+  const delta = event.deltaY > 0 ? -0.1 : 0.1
+  graphScale.value = Math.min(3, Math.max(0.2, graphScale.value + delta))
+}
+
+function onPointerDown(event) {
+  isPanning.value = true
+  panStart.value = { x: event.clientX - graphTranslate.value.x, y: event.clientY - graphTranslate.value.y }
+}
+
+function onPointerMove(event) {
+  if (!isPanning.value) {
+    return
+  }
+  graphTranslate.value = {
+    x: event.clientX - panStart.value.x,
+    y: event.clientY - panStart.value.y
+  }
+}
+
+function onPointerUp() {
+  isPanning.value = false
+}
 
 const automaton = computed(() => state.analysisData?.automaton ?? null)
 const hasAutomaton = computed(() => Boolean(automaton.value))
@@ -31,6 +127,8 @@ const nodes = computed(() => automaton.value?.graph?.nodes ?? [])
 const edges = computed(() => automaton.value?.graph?.edges ?? [])
 const compiledDfas = computed(() => automaton.value?.compiled_dfas ?? [])
 const isDeterministic = computed(() => Boolean(automaton.value?.deterministic))
+
+watch(() => automaton.value?.dot, renderGraph, { immediate: true })
 
 const initialNode = computed(
   () => nodes.value.find((node) => node.is_initial) ?? null
@@ -163,6 +261,7 @@ async function copyDot() {
 }
 
 onBeforeUnmount(() => {
+  renderToken += 1
   if (copyTimer) {
     clearTimeout(copyTimer)
   }
@@ -186,7 +285,7 @@ onBeforeUnmount(() => {
       <header class="card-header">
         <div class="card-header__text">
           <h3 id="payload-simulator-title" class="card-title">
-            Validar Payload JSON contra el Esquema
+            Validar payload JSON contra el esquema
           </h3>
           <p class="card-subtitle">
             Evaluación en una sola pasada O(n) sobre el DPDA ponderado.
@@ -302,7 +401,7 @@ onBeforeUnmount(() => {
                   <path d="M20 6 9 17l-5-5" />
                 </svg>
               </span>
-              <h4 class="result-title">Payload Aceptado</h4>
+              <h4 class="result-title">Payload aceptado</h4>
             </div>
             <p class="result-message">{{ result.message }}</p>
             <div class="result-badges">
@@ -325,7 +424,7 @@ onBeforeUnmount(() => {
                   <path d="M18 6 6 18M6 6l12 12" />
                 </svg>
               </span>
-              <h4 class="result-title">Payload Rechazado</h4>
+              <h4 class="result-title">Payload rechazado</h4>
             </div>
             <p class="result-message">{{ result.message }}</p>
             <div class="result-badges">
@@ -408,7 +507,7 @@ onBeforeUnmount(() => {
           <div class="metric">
             <dt>Estado Inicial / Aceptación</dt>
             <dd class="metric__value metric__value--mono">
-              q{{ automaton.initial_state }} → q{{ automaton.accept_state }}
+              q{{ automaton?.initial_state ?? '—' }} → q{{ automaton?.accept_state ?? '—' }}
             </dd>
           </div>
           <div class="metric">
@@ -432,7 +531,7 @@ onBeforeUnmount(() => {
       >
         <header class="card-header">
           <div class="card-header__text">
-            <h3 id="dfa-title" class="card-title">AFDs Estáticos de Patrones (Tier C)</h3>
+            <h3 id="dfa-title" class="card-title">AFDs estáticos de patrones (Tier C)</h3>
             <p class="card-subtitle">
               Expresiones regulares compiladas a tablas de transición sin backtracking.
             </p>
@@ -474,7 +573,7 @@ onBeforeUnmount(() => {
         <header class="card-header">
           <div class="card-header__text">
             <h3 id="transition-title" class="card-title">
-              Tabla de Transiciones (δ) y Especificación DOT
+              Tabla de transiciones (δ) y especificación DOT
             </h3>
             <p class="card-subtitle">
               Inspección de estados, operaciones de pila y predicados de guarda.
@@ -516,13 +615,13 @@ onBeforeUnmount(() => {
                   class="state-pill state-pill--initial"
                   :title="initialNode?.label ?? undefined"
                 >
-                  q{{ automaton.initial_state }} · Inicial
+                  q{{ automaton?.initial_state ?? '—' }} · Inicial
                 </span>
                 <span
                   class="state-pill state-pill--accept"
                   :title="acceptNode?.label ?? undefined"
                 >
-                  q{{ automaton.accept_state }} · Aceptación
+                  q{{ automaton?.accept_state ?? '—' }} · Aceptación
                 </span>
               </div>
             </div>
@@ -559,9 +658,9 @@ onBeforeUnmount(() => {
                       <span v-else class="cell-muted">—</span>
                     </td>
                     <td>
-                      <span v-if="edge.predicates.length > 0" class="predicate-list">
+                      <span v-if="(edge.predicates?.length ?? 0) > 0" class="predicate-list">
                         <span
-                          v-for="predicate in edge.predicates"
+                          v-for="predicate in edge.predicates ?? []"
                           :key="`${edge.src}-${edge.dst}-${predicate}`"
                           class="predicate-chip"
                         >
@@ -608,7 +707,42 @@ onBeforeUnmount(() => {
               </button>
             </div>
 
-            <pre class="dot-view" tabindex="0"><code>{{ automaton.dot }}</code></pre>
+            <div
+              ref="graphContainer"
+              class="graph-viewer"
+              @wheel.prevent="onWheel"
+              @pointerdown="onPointerDown"
+              @pointermove="onPointerMove"
+              @pointerup="onPointerUp"
+              @pointerleave="onPointerUp"
+            >
+              <div v-if="graphLoading" class="graph-loading">Renderizando diagrama…</div>
+              <div v-else-if="graphError" class="graph-error" role="alert">
+                <p class="graph-error__message">{{ graphError }}</p>
+                <pre class="dot-view" tabindex="0"><code>{{ automaton?.dot }}</code></pre>
+              </div>
+              <div
+                v-else-if="graphSvg"
+                class="graph-canvas"
+                :style="{
+                  transform: `translate(${graphTranslate.x}px, ${graphTranslate.y}px) scale(${graphScale})`
+                }"
+                v-html="graphSvg"
+              ></div>
+              <div v-else class="graph-empty">
+                Compila un esquema para generar el diagrama del DPDA.
+              </div>
+            </div>
+
+            <div class="graph-controls">
+              <button class="panel-button" type="button" @click="resetGraphView">Ajustar vista</button>
+              <span class="graph-hint">Rueda: zoom · Arrastrar: desplazar</span>
+            </div>
+
+            <details class="dot-source">
+              <summary>Ver código fuente DOT</summary>
+              <pre class="dot-view" tabindex="0"><code>{{ automaton.dot }}</code></pre>
+            </details>
 
             <div class="panel-footer">
               <span>Especificación lista para renderizar con Graphviz.</span>
@@ -1438,6 +1572,81 @@ onBeforeUnmount(() => {
   background-color: #ffffff;
   color: #1e3a5f;
   box-shadow: 0 0 0 1px #cbd5e1;
+}
+
+.graph-viewer {
+  position: relative;
+  min-height: 420px;
+  max-height: 560px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+  cursor: grab;
+}
+
+.graph-viewer:active {
+  cursor: grabbing;
+}
+
+.graph-canvas {
+  transform-origin: 0 0;
+  width: 100%;
+  height: 100%;
+}
+
+.graph-canvas svg {
+  max-width: none;
+}
+
+.graph-loading,
+.graph-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 420px;
+  padding: 16px;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.graph-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.graph-hint {
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+}
+
+.graph-error {
+  max-height: 100%;
+  padding: 12px;
+  overflow: auto;
+  color: var(--color-error-strong);
+}
+
+.graph-error__message {
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+}
+
+.graph-error .dot-view {
+  max-height: 380px;
+  color: #1e293b;
+}
+
+.dot-source {
+  margin-top: 12px;
+}
+
+.dot-source summary {
+  cursor: pointer;
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
 }
 
 .dot-view {

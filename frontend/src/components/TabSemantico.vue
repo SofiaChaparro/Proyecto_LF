@@ -160,7 +160,7 @@ function typeBadgeClass(type) {
   <section class="semantic-view">
     <header class="view-heading">
       <div class="view-heading__text">
-        <h2 class="view-title">Análisis Semántico</h2>
+        <h2 class="view-title">Análisis semántico</h2>
         <p class="view-description">
           Validación del vocabulario JSON Schema, indexación de sub-esquemas y clasificación de
           restricciones para el motor DPDA.
@@ -178,7 +178,7 @@ function typeBadgeClass(type) {
     <section v-if="!hasSemantic" class="analysis-card empty-card">
       <header class="card-header">
         <div class="card-header__text">
-          <h2 class="card-title">Análisis Semántico</h2>
+          <h2 class="card-title">Análisis semántico</h2>
           <p class="card-subtitle">
             Validación del vocabulario, tabla de símbolos y clasificación de restricciones.
           </p>
@@ -198,7 +198,7 @@ function typeBadgeClass(type) {
       >
         <header class="card-header">
           <div class="card-header__text">
-            <h3 id="semantic-error-title" class="card-title">Error Semántico Detectado</h3>
+            <h3 id="semantic-error-title" class="card-title">Error semántico detectado</h3>
             <p class="card-subtitle">
               El esquema no pudo compilarse contra el meta-esquema de JSON Schema.
             </p>
@@ -253,7 +253,7 @@ function typeBadgeClass(type) {
         <section class="analysis-card" aria-labelledby="meta-schema-title">
           <header class="card-header">
             <div class="card-header__text">
-              <h3 id="meta-schema-title" class="card-title">Validación de Meta-Esquema</h3>
+              <h3 id="meta-schema-title" class="card-title">Validación de meta-esquema</h3>
               <p class="card-subtitle">
                 Conformidad de vocabulario JSON Schema y metadatos del contrato.
               </p>
@@ -339,7 +339,7 @@ function typeBadgeClass(type) {
         <section class="analysis-card" aria-labelledby="tier-title">
           <header class="card-header">
             <div class="card-header__text">
-              <h3 id="tier-title" class="card-title">Clasificación Semántica por Complejidad</h3>
+              <h3 id="tier-title" class="card-title">Clasificación semántica por complejidad</h3>
               <p class="card-subtitle">
                 Particionamiento de restricciones según el mecanismo de ejecución en el DPDA.
               </p>
@@ -397,7 +397,7 @@ function typeBadgeClass(type) {
         >
           <header class="card-header">
             <div class="card-header__text">
-              <h3 id="register-title" class="card-title">Asignación de Registros y Máscaras de Bits</h3>
+              <h3 id="register-title" class="card-title">Asignación de registros y máscaras de bits</h3>
               <p class="card-subtitle">
                 Codificación O(1) de propiedades obligatorias y límites de cardinalidad por marco de pila.
               </p>
@@ -475,7 +475,7 @@ function typeBadgeClass(type) {
         <section class="analysis-card" aria-labelledby="symbol-table-title">
           <header class="card-header">
             <div class="card-header__text">
-              <h3 id="symbol-table-title" class="card-title">Tabla de Símbolos</h3>
+              <h3 id="symbol-table-title" class="card-title">Tabla de símbolos</h3>
               <p class="card-subtitle">
                 Indexación jerárquica de sub-esquemas para resolución de referencias.
               </p>
@@ -550,7 +550,7 @@ function typeBadgeClass(type) {
         <section class="analysis-card" aria-labelledby="references-title">
           <header class="card-header">
             <div class="card-header__text">
-              <h3 id="references-title" class="card-title">Resolución de Referencias y Detección de Ciclos</h3>
+              <h3 id="references-title" class="card-title">Resolución de referencias y detección de ciclos</h3>
               <p class="card-subtitle">
                 Seguimiento de $ref internas y clasificación de ciclos productivos.
               </p>
@@ -1075,8 +1075,10 @@ function typeBadgeClass(type) {
 .tier-panel {
   display: flex;
   min-width: 0;
+  max-width: 100%;
   flex-direction: column;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
   background-color: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 8px;

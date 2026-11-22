@@ -4,7 +4,6 @@ export const TAB_IDS = Object.freeze({
   SYNTAX: 'syntax',
   SEMANTIC: 'semantic',
   PAYLOAD: 'payload',
-  AUTOMATON: 'automaton',
   PERFORMANCE: 'performance',
   TESTBENCH: 'testbench'
 })
@@ -15,7 +14,6 @@ export const TAB_BACKEND_KEYS = Object.freeze({
   [TAB_IDS.SYNTAX]: 'sintactico',
   [TAB_IDS.SEMANTIC]: 'semantico',
   [TAB_IDS.PAYLOAD]: 'payload',
-  [TAB_IDS.AUTOMATON]: 'semantico',
   [TAB_IDS.PERFORMANCE]: 'semantico',
   [TAB_IDS.TESTBENCH]: 'semantico'
 })

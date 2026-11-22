@@ -1,9 +1,11 @@
 from contextlib import asynccontextmanager
 import asyncio
 import os
+from pathlib import Path
+import shutil
 from typing import Any, Optional
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -49,6 +51,7 @@ from api.services.compiler import (
     validate_native,
     validate_stream,
 )
+from api.services.code_bundles import binary_filename, build_source_zip
 from api.services.pipeline import run_compilation_pipeline, validate_payload_pipeline
 from api.services.test_runner import (
     compare_backends,
@@ -85,6 +88,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 
@@ -323,6 +327,118 @@ def generate_code_endpoint(req: GenerateCodeRequest):
                 },
             ) from exc
     return out
+
+
+@app.get("/api/generate-code/compilers")
+def generate_code_compilers():
+    """Disponibilidad real de compiladores para la interfaz."""
+    cc = os.getenv("CC", "gcc")
+    cc_path = shutil.which(cc)
+    rustc_path = shutil.which("rustc")
+    return {
+        "c": {
+            "available": cc_path is not None,
+            "compiler": os.path.basename(cc) if cc_path else cc,
+        },
+        "rust": {
+            "available": rustc_path is not None,
+            "compiler": os.path.basename(rustc_path) if rustc_path else "rustc",
+        },
+    }
+
+
+@app.post("/api/generate-code/source.zip")
+def generate_code_source_zip(req: GenerateCodeRequest):
+    """Empaqueta el fuente generado y sus archivos de integración."""
+    text = _resolve_schema_text(req.schema_text, req.schema_slug)
+    compiled = _compile_or_422(text)
+
+    if req.target == "c":
+        from compiler.f5_emitter.c_emitter import emit_c_source
+
+        try:
+            source = emit_c_source(compiled.ldpda)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    else:
+        from compiler.f5_emitter.rust_emitter import emit_rust_source
+
+        try:
+            source = emit_rust_source(compiled.ldpda)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    content, filename = build_source_zip(req.target, source)
+    return Response(
+        content=content,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.post("/api/generate-code/binary")
+def generate_code_binary(req: GenerateCodeRequest):
+    """Compila y devuelve el artefacto binario, sin exponer rutas internas."""
+    text = _resolve_schema_text(req.schema_text, req.schema_slug)
+    compiled = _compile_or_422(text)
+
+    if req.target == "c":
+        cc = os.getenv("CC", "gcc")
+        if shutil.which(cc) is None:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "message": f"El compilador C ({os.path.basename(cc)}) no está instalado en el servidor.",
+                    "compiler": os.path.basename(cc),
+                    "available": False,
+                },
+            )
+        try:
+            handle = compiled.c_handle()
+        except CCompilationError as exc:
+            raise HTTPException(
+                status_code=500,
+                detail={
+                    "message": "El compilador C rechazó el código generado.",
+                    "stderr": exc.stderr[-8000:],
+                },
+            ) from exc
+    else:
+        if shutil.which("rustc") is None:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "message": "El compilador Rust (rustc) no está instalado en el servidor.",
+                    "compiler": "rustc",
+                    "available": False,
+                },
+            )
+        from compiler.f5_emitter.rust_abi_runner import RustCompilationError
+
+        try:
+            handle = compiled.rust_handle()
+        except RustCompilationError as exc:
+            raise HTTPException(
+                status_code=500,
+                detail={
+                    "message": "rustc rechazó el código generado.",
+                    "stderr": exc.stderr[-8000:],
+                },
+            ) from exc
+
+    artifact = Path(handle.so_path)
+    if not artifact.is_file():
+        raise HTTPException(
+            status_code=500,
+            detail={"message": "El compilador no produjo el artefacto esperado."},
+        )
+
+    filename = binary_filename(req.target, artifact.suffix)
+    return Response(
+        content=artifact.read_bytes(),
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.post("/api/generate-payloads")

@@ -115,18 +115,6 @@ async function handleStart() {
     </div>
 
     <div class="schema-actions">
-      <div class="schema-actions__secondary">
-        <button
-          class="button button--secondary"
-          type="button"
-          disabled
-          title="La conversión a XSD estará disponible próximamente"
-        >
-          Convertir a XSD
-        </button>
-        <span class="soon-badge">Próximamente</span>
-      </div>
-
       <div class="schema-actions__primary">
         <span
           class="action-hint"
