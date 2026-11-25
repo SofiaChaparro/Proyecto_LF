@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Iterable, Optional
 
 from compiler.f1_lexical.afd import AFD
+from compiler.f1_lexical.json_validation import check_surrogate_escapes
 from compiler.f1_lexical.lexer import (
     EOF_CHAR,
     JSON_DELIMITERS,
@@ -247,6 +248,29 @@ class StreamingLexer:
             lexema = entrada[pos:ultimo_accept]
             byte_len = self._byte_positions[ultimo_accept] - token_start_byte
             tok_tipo = ultimo_tipo or "EOF"
+
+            if tok_tipo == "STRING":
+                problema = check_surrogate_escapes(lexema)
+                if problema is not None:
+                    offset, mensaje = problema
+                    prefix = lexema[:offset]
+                    err_fila, err_col = _avanzar_coordenadas(prefix, self._fila, self._col)
+                    errores.append(
+                        LexicalError(
+                            lexema=lexema,
+                            fila=err_fila,
+                            col=err_col,
+                            longitud=len(lexema),
+                            mensaje=(
+                                "Surrogate aislado en cadena JSON: "
+                                f"{mensaje} (RFC 8259 §8.2)"
+                            ),
+                        )
+                    )
+                    # El token queda marcado como inválido; no se emite.
+                    self._fila, self._col = _avanzar_coordenadas(lexema, self._fila, self._col)
+                    pos = ultimo_accept
+                    continue
 
             if tok_tipo != "EOF" and (self.include_ws or tok_tipo != "WS"):
                 tokens.append(

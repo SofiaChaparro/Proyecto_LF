@@ -14,6 +14,7 @@ from compiler.f4_dpda.dpda_lowering import LoweredDPDA, lower_dpda
 from compiler.f4_dpda.dpda_optimizer import minimize_dpda
 from compiler.f4_dpda.dpda_simulator import simulate_dpda
 from compiler.f1_lexical.lexer import analyze_lexical_phase
+from compiler.f1_lexical.json_validation import find_duplicate_key
 from compiler.f3_semantic.semantic_report import analyze_semantic_phase
 from compiler.f2_syntactic.syntatic_report import analyze_syntactic_phase
 from compiler.f5_emitter.c_abi_runner import (
@@ -264,6 +265,20 @@ def validate_python_batch(compiled: CompiledSchema, payload_text: str) -> dict[s
             "backend": "python-batch",
         }
     tokens = list(lex["_parser_tokens"])
+
+    duplicada = find_duplicate_key(tokens)
+    if duplicada is not None:
+        return {
+            "accepted": False,
+            "tropical_weight": 1,
+            "stage": "lexical",
+            "message": f"Clave duplicada {duplicada['lexema']} en objeto JSON",
+            "fila": duplicada.get("fila"),
+            "col": duplicada.get("col"),
+            "tokens_evaluated": len(tokens),
+            "backend": "python-batch",
+        }
+
     last = tokens[-1] if tokens else {"fila": 1, "col": 1}
     tokens.append({"token": "EOF", "lexema": "", "fila": last["fila"], "col": last["col"]})
     accepted, weight, message = simulate_dpda(compiled.dpda, tokens)

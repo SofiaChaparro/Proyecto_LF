@@ -4,6 +4,7 @@ from compiler.f4_dpda.dpda_simulator import simulate_dpda
 from compiler.f4_dpda.dpda_builder import DPDABuilder, WeightedDPDA
 from compiler.f4_dpda.dpda_optimizer import minimize_dpda
 from compiler.f1_lexical.lexer import analyze_lexical_phase
+from compiler.f1_lexical.json_validation import find_duplicate_key
 from compiler.f3_semantic.semantic import SchemaIR
 
 
@@ -135,6 +136,21 @@ def evaluate_payload_with_dpda(dpda: WeightedDPDA, payload_text: str) -> dict[st
         }
 
     tokens = list(lex_res["_parser_tokens"])
+
+    # Política estricta del compilador: clave duplicada en un objeto se rechaza
+    # en etapa léxica, igual que hacen los runtimes C/Rust y el validador F6.
+    duplicada = find_duplicate_key(tokens)
+    if duplicada is not None:
+        return {
+            "accepted": False,
+            "tropical_weight": 1,
+            "stage": "lexical",
+            "message": f"Clave duplicada {duplicada['lexema']} en objeto JSON",
+            "fila": duplicada.get("fila"),
+            "col": duplicada.get("col"),
+            "tokens_evaluated": len(tokens),
+        }
+
     last = tokens[-1] if tokens else {"fila": 1, "col": 1}
     tokens.append({"token": "EOF", "lexema": "", "fila": last["fila"], "col": last["col"]})
 

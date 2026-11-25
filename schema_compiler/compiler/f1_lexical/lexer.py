@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Optional
 
 from compiler.f1_lexical.afd import AFD
+from compiler.f1_lexical.json_validation import check_surrogate_escapes
 
 EOF_CHAR = "\x04"
 JSON_DELIMITERS = {" ", "\t", "\n", "\r", "{", "}", "[", "]", ":", ",", EOF_CHAR}
@@ -168,6 +169,27 @@ def analyze_lexical_phase(source: str, preview_limit: int = 20) -> dict:
 
     afd = obtener_union_afd()
     tokens, errores = tokenizar_con_recuperacion(afd, source)
+
+    # El AFD valida la forma del token STRING, pero no el contenido de los
+    # escapes \uXXXX. Rechazamos surrogates aislados como hacen los backends
+    # C/Rust (RFC 8259 §8.2: no codifican caracteres Unicode válidos).
+    for tok in tokens:
+        if tok.tipo != "STRING":
+            continue
+        problema = check_surrogate_escapes(tok.lexema)
+        if problema is None:
+            continue
+        offset, mensaje = problema
+        fila, col = _avanzar_coordenadas(tok.lexema[:offset], tok.fila, tok.col)
+        errores.append(
+            LexicalError(
+                lexema=tok.lexema,
+                fila=fila,
+                col=col,
+                longitud=len(tok.lexema),
+                mensaje=f"Surrogate aislado en cadena JSON: {mensaje} (RFC 8259 §8.2)",
+            )
+        )
 
     # Tokens útiles que pasarán a la Fase 2 (sin WS ni EOF)
     parser_tokens = [
