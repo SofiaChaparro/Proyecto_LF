@@ -1,9 +1,4 @@
-<script setup>
-const links = [
-  { label: 'Documentación', href: '#' },
-  { label: 'Acerca de', href: '#' }
-]
-</script>
+<script setup></script>
 
 <template>
   <header class="site-header">
@@ -16,17 +11,6 @@ const links = [
         </div>
       </div>
 
-      <nav class="site-nav" aria-label="Navegación principal">
-        <a
-          v-for="link in links"
-          :key="link.label"
-          class="site-nav__link"
-          :href="link.href"
-          @click.prevent
-        >
-          {{ link.label }}
-        </a>
-      </nav>
     </div>
   </header>
 </template>
@@ -84,27 +68,6 @@ const links = [
   line-height: 1.35;
 }
 
-.site-nav {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 22px;
-}
-
-.site-nav__link {
-  color: var(--color-text-secondary);
-  font-size: 0.86rem;
-  font-weight: 500;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: color 120ms ease;
-}
-
-.site-nav__link:hover {
-  color: var(--color-accent);
-  text-decoration: none;
-}
-
 @media (max-width: 780px) {
   .site-header__inner {
     flex-wrap: wrap;
@@ -123,11 +86,6 @@ const links = [
 
   .brand__subtitle {
     font-size: 0.74rem;
-  }
-
-  .site-nav {
-    gap: 18px;
-    padding-left: 17px;
   }
 }
 </style>
