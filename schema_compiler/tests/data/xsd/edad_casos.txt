@@ -1,0 +1,8 @@
+VALIDO edad adulta
+<edad>35</edad>
+=====
+VALIDO edad cero
+<edad>0</edad>
+=====
+INVALIDO edad fuera de rango
+<edad>150</edad>

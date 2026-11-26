@@ -1,27 +1,4 @@
-"""Genera las tablas de los AFD del lexer XML (modo XSD), igual que ``config/json_lexer.json``.
-
-El lexer XML necesita dos AFD de unión porque XML es sensible al contexto:
-
-  * ``config/xsd_lexer_contenido.json``  fuera de una etiqueta:
-        LT, LT_SLASH, TEXT (texto y CDATA), PI, COMMENT, WS, EOF
-  * ``config/xsd_lexer_etiqueta.json``   dentro de ``<...>``:
-        NAME, EQ, GT, SLASH_GT, STRING, WS, EOF
-
-Cada archivo contiene la tupla formal del AFD (Q, Σ, δ, q0, F) y ``finales_a_token``
-(qué token reconoce cada estado final), y se carga con ``compiler.f1_lexical.afd.AFD``.
-
-Alfabeto Σ = los 99 símbolos ASCII del AFD de JSON (``\\x04``, ``\\t``, ``\\n``, ``\\r`` y los
-95 imprimibles) más tres símbolos abstractos para los caracteres no ASCII, de modo que el
-texto y los nombres puedan llevar tildes, eñes o cualquier otro carácter Unicode:
-
-  * ``U_LETRA``  : cualquier carácter no ASCII con ``str.isalpha()``
-  * ``U_DIGITO`` : cualquier carácter no ASCII con ``str.isalnum()`` y no letra
-  * ``U_OTRO``   : cualquier otro carácter fuera de Σ (símbolos, emojis, controles)
-
-Uso (desde ``schema_compiler``)::
-
-    python scripts/build_afd_lexer_xsd.py
-"""
+"""Genera las tablas de los AFD del lexer XML (modo XSD)"""
 
 from __future__ import annotations
 

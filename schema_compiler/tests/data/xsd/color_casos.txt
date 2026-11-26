@@ -1,0 +1,8 @@
+VALIDO color rojo
+<color>rojo</color>
+=====
+VALIDO color azul
+<color>azul</color>
+=====
+INVALIDO color fuera del enum
+<color>amarillo</color>

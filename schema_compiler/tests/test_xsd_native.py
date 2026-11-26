@@ -1,9 +1,4 @@
-"""Pruebas del modo XSD en las fases 4-6: C, Rust, Python (lotes y streaming) deben coincidir.
-
-El simulador de referencia es ``evaluate_payload_with_xsd`` (Python, fase 4). Para cada payload se
-compara (aceptado, peso tropical, etapa) entre los cuatro validadores: es la misma comprobación
-diferencial con la que se desarrolló el backend nativo de XSD.
-"""
+"""Pruebas del modo XSD en las fases 4-6: C, Rust, Python (lotes y streaming) deben coincidir."""
 
 from __future__ import annotations
 

@@ -1,12 +1,39 @@
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { API_URL } from '../api/analysisApi'
+import { useAnalysisStore } from '../stores/analysisStore'
 
 const WS_URL = API_URL.replace(/^http/, 'ws')
 
-const schemaSlug = ref('ast-recursivo-integrador')
+const { state, loadTestSuites } = useAnalysisStore()
+
+// '' = todos los esquemas del formato elegido.
+const schemaSlug = ref('')
 const category = ref('')
 const format = ref('')
+
+// Solo se ofrecen los esquemas del formato seleccionado, para no combinar
+// un esquema JSON con el filtro xsd (o al revés) y obtener 0 casos.
+const schemaOptions = computed(() =>
+  state.testSuites
+    .filter((suite) => !format.value || suite.format === format.value)
+    .map((suite) => ({ slug: suite.slug, name: suite.name || suite.slug, format: suite.format }))
+)
+
+watch(format, () => {
+  if (schemaSlug.value && !schemaOptions.value.some((s) => s.slug === schemaSlug.value)) {
+    schemaSlug.value = ''
+  }
+})
+
+watch([schemaSlug, category, format], () => {
+  loadCases()
+})
+
+onMounted(() => {
+  loadTestSuites()
+  loadCases()
+})
 const backend = ref('c')
 const cases = ref([])
 const results = ref([])
@@ -109,7 +136,12 @@ const counts = computed(() => ({
     </header>
 
     <div class="filters">
-      <input v-model="schemaSlug" class="input" placeholder="schema_slug" />
+      <select v-model="schemaSlug" class="input" aria-label="Esquema">
+        <option value="">Todos los esquemas</option>
+        <option v-for="s in schemaOptions" :key="s.slug" :value="s.slug">
+          {{ s.name }}{{ format ? '' : ` (${s.format})` }}
+        </option>
+      </select>
       <select v-model="category" class="input">
         <option value="">Todas las categorías</option>
         <option v-for="c in ['A','B','C','D','E','F']" :key="c" :value="c">{{ c }}</option>

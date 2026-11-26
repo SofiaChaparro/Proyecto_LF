@@ -1,0 +1,8 @@
+VALIDO punto positivo
+<punto><x>3</x><y>4</y></punto>
+=====
+VALIDO punto negativo
+<punto><x>-1</x><y>-7</y></punto>
+=====
+INVALIDO falta coordenada y
+<punto><x>3</x></punto>

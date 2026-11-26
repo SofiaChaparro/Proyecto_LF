@@ -1,0 +1,8 @@
+VALIDO saludo corto
+<saludo>Hola</saludo>
+=====
+VALIDO saludo de diez letras
+<saludo>Buenos dia</saludo>
+=====
+INVALIDO saludo demasiado largo
+<saludo>Buenas tardes a todos</saludo>

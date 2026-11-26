@@ -1,13 +1,4 @@
-"""Carga en MongoDB los esquemas y casos de prueba de XSD (``tests/data/xsd``).
-
-Por defecto NO escribe nada: muestra lo que cargaría. Con ``--apply`` hace los upserts (idempotentes:
-repetirlo no duplica documentos) en las colecciones ``schemas`` y ``test_cases``.
-
-Uso (desde ``schema_compiler``)::
-
-    python scripts/seed_xsd.py            # solo muestra el plan
-    python scripts/seed_xsd.py --apply    # escribe en MongoDB
-"""
+"""Carga en MongoDB los esquemas y casos de prueba de XSD (``tests/data/xsd``)."""
 
 from __future__ import annotations
 
@@ -26,6 +17,12 @@ SCHEMAS = {
     "libro": ("xsd-libro", "XSD — Libro (choice, atributos, pattern, maxOccurs)", ["xsd", "choice", "pattern", "occurs"]),
     "pedido": ("xsd-pedido", "XSD — Pedido (all, choice, enumeration, ref)", ["xsd", "all", "choice", "ref", "enumeration"]),
     "persona": ("xsd-persona", "XSD — Persona (tipos nombrados, recursión, rangos)", ["xsd", "recursion", "rangos", "pattern"]),
+    "producto": ("xsd-producto", "XSD — Producto (simple: sequence, decimal, atributo)", ["xsd", "simple", "decimal"]),
+    "saludo": ("xsd-saludo", "XSD — Saludo (simple: string con maxLength)", ["xsd", "simple", "maxLength"]),
+    "edad": ("xsd-edad", "XSD — Edad (simple: integer con rango)", ["xsd", "simple", "rangos"]),
+    "color": ("xsd-color", "XSD — Color (simple: enumeration)", ["xsd", "simple", "enumeration"]),
+    "punto": ("xsd-punto", "XSD — Punto (simple: sequence de enteros)", ["xsd", "simple", "sequence"]),
+    "usuario": ("xsd-usuario", "XSD — Usuario (simple: pattern y atributo boolean)", ["xsd", "simple", "pattern", "boolean"]),
 }
 
 
@@ -33,11 +30,7 @@ _XML_PARTS = re.compile(r"<!--.*?-->|<!\[CDATA\[.*?\]\]>|<\?.*?\?>|<[^>]*>|[^<]+
 
 
 def pretty_xml(xml: str, step: str = "  ") -> str:
-    """Pone cada etiqueta en su línea con sangría, sin cambiar el contenido de los textos.
-
-    Funciona con XML mal formado (no lo analiza): solo separa etiquetas. Los elementos con solo
-    texto (``<a>texto</a>``) y los vacíos (``<a></a>``) quedan en una línea.
-    """
+ 
     parts = [p for p in _XML_PARTS.findall(xml) if p.strip() or not p.startswith(("\n", " ", "\t", "\r"))]
     lines: list[str] = []
     depth = 0
@@ -77,11 +70,66 @@ def _cases(path: Path) -> list[tuple[str, str]]:
     return out
 
 
+# Esquemas de apoyo para las categorías D-F: no tienen archivo *_casos.txt.
+EXTRA_SCHEMAS = {
+    "bombeo": ("xsd-bombeo", "XSD — Bombeo u·v^k·x·y^k·z", ["xsd", "bombeo", "rendimiento"],
+               "Esquema para pruebas de bombeo y casos extremos de tamaño."),
+    "fuera_dpda": ("xsd-fuera-dpda", "XSD — Constructos fuera del DPDA (xs:any)", ["xsd", "unsupported", "any"],
+                   "xs:any no forma parte del subconjunto XSD del DPDA; se reporta unsupported."),
+}
+
+
+def _pump_xml(k: int) -> str:
+    v = "".join(f"<v>{i}</v>" for i in range(k))
+    y = "".join(f"<y>{i}</y>" for i in range(k))
+    return f"<bombeo><u>inicio</u>{v}<x>medio</x>{y}<z>fin</z></bombeo>"
+
+
+def _extra_cases(TestCaseIn) -> list:
+    """Casos XSD de las categorías D (soporte declarado), E (bombeo) y F (extremos)."""
+
+    def case(slug, schema_slug, name, category, kind, payload, valid, *, stage="dpda", k=1, tags=(), notes=""):
+        return TestCaseIn(
+            slug=slug, schema_slug=schema_slug, name=name, category=category, format="xsd",
+            backend="c", kind=kind, expected_valid=valid, expected_stage=stage,
+            payload_text=payload, k=k, tags=["xsd", *tags], notes=notes,
+        )
+
+    return [
+        # D: fuera del DPDA / soporte declarado
+        case("d-fuera-any", "xsd-fuera-dpda", "Fuera del DPDA — xs:any", "D", "unsupported",
+             "<raiz><cualquiera>x</cualquiera></raiz>", True, stage="unsupported", tags=["any"],
+             notes="xs:any no está en el subconjunto XSD; se espera unsupported."),
+        case("d-soportado-choice", "xsd-libro", "Soportado — choice con issn", "D", "valid",
+             '<libro codigo="L9" estado="prestado"><titulo>T</titulo><paginas>5</paginas>'
+             "<autor>A</autor><issn>2049-3630</issn></libro>", True, tags=["choice", "soportado"]),
+        # E: bombeo
+        *(
+            case(f"e-pump-k-{k}", "xsd-bombeo", f"Bombeo u-v^{k}-x-y^{k}-z", "E", "pump",
+                 _pump_xml(k), True, k=k, tags=["pump", "rendimiento"])
+            for k in (4, 64)
+        ),
+        # F: extremos
+        case("f-lista-grande", "xsd-bombeo", "Extremo — 5000 elementos repetidos", "F", "extreme",
+             _pump_xml(5000), True, tags=["size", "unbounded"]),
+        case("f-cadena-larga", "xsd-saludo", "Extremo — cadena larga inválida por maxLength", "F", "extreme",
+             f"<saludo>{'x' * 20000}</saludo>", False, tags=["string", "maxLength"]),
+    ]
+
+
 def build_documents():
     from api.repositories.case_repo import TestCaseIn
     from api.repositories.test_suite_repo import PayloadDocumentIn, SchemaDocumentIn
 
     schemas, cases, payloads = [], [], []
+    for key, (slug, title, tags, description) in EXTRA_SCHEMAS.items():
+        schemas.append(
+            SchemaDocumentIn(
+                slug=slug, name=title, format="xsd", tags=tags, description=description,
+                schema_text=(DATA / f"{key}.xsd").read_text(encoding="utf-8"),
+            )
+        )
+    cases.extend(_extra_cases(TestCaseIn))
     for key, (slug, title, tags) in SCHEMAS.items():
         schemas.append(
             SchemaDocumentIn(

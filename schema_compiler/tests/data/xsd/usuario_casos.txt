@@ -1,0 +1,8 @@
+VALIDO usuario activo
+<usuario activo="true"><correo>ana@correo.com</correo></usuario>
+=====
+VALIDO usuario inactivo
+<usuario activo="false"><correo>luis@mail.com</correo></usuario>
+=====
+INVALIDO correo con formato incorrecto
+<usuario activo="true"><correo>ana-correo.com</correo></usuario>

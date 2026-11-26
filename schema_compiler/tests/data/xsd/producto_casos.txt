@@ -1,0 +1,8 @@
+VALIDO producto simple
+<producto id="P1"><nombre>Lapiz</nombre><precio>1.50</precio></producto>
+=====
+VALIDO precio entero
+<producto id="P2"><nombre>Cuaderno</nombre><precio>12</precio></producto>
+=====
+INVALIDO precio no numerico
+<producto id="P3"><nombre>Borrador</nombre><precio>barato</precio></producto>
